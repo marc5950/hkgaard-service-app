@@ -1224,20 +1224,28 @@ function renderSettingsViewGroups() {
 				if (groupIndex !== index) return group;
 				if (field === "label") return { ...group, label: input.value };
 				const { slots, ...intervalGroup } = group;
-				return { ...intervalGroup, ...getViewGroupEditorRange(group), [field]: input.value };
+				const range = getViewGroupEditorRange(group);
+				const fromInput = rows.querySelector(`[data-view-group-from="${index}"]`);
+				const toInput = rows.querySelector(`[data-view-group-to="${index}"]`);
+				return {
+					...intervalGroup,
+					fromTime: fromInput ? fromInput.value : range.fromTime,
+					toTime: toInput ? toInput.value : range.toTime,
+				};
 			});
 			const editedGroup = nextGroups[index];
 			if (field !== "label") {
 				const validTime = (time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
-				if (
-					!validTime(editedGroup.fromTime) ||
-					!validTime(editedGroup.toTime) ||
-					timeToMinutes(editedGroup.fromTime) >= timeToMinutes(editedGroup.toTime)
-				) {
+				if (!validTime(editedGroup.fromTime) || !validTime(editedGroup.toTime)) {
 					settingsMessage.classList.remove("text-emerald-700");
 					settingsMessage.classList.add("text-rose-700");
-					settingsMessage.textContent = "Indtast et gyldigt tidsinterval i 24-timers format (HH:MM), hvor Fra er før Til.";
-					renderSettingsViewGroups();
+					settingsMessage.textContent = "Udfyld både Fra og Til som HH:MM i 24-timers format.";
+					return;
+				}
+				if (timeToMinutes(editedGroup.fromTime) >= timeToMinutes(editedGroup.toTime)) {
+					settingsMessage.classList.remove("text-emerald-700");
+					settingsMessage.classList.add("text-rose-700");
+					settingsMessage.textContent = "Fra-tiden skal være tidligere end Til-tiden.";
 					return;
 				}
 			}
@@ -1352,18 +1360,47 @@ function reservationOverlapsSlot(reservation, slotLabel) {
 	return slotMinutes >= timeToMinutes(reservation.startTime) && slotMinutes <= timeToMinutes(reservation.endTime);
 }
 
+function getSelectedViewTimeRange() {
+	const group = viewGroups.find((candidate) => candidate.key === selectedSlotKey);
+	if (group?.fromTime && group?.toTime) {
+		return { fromTime: group.fromTime, toTime: group.toTime };
+	}
+	const slotLabels = getSlotsForView(selectedSlotKey).map(getSlotLabel).filter(Boolean);
+	if (!slotLabels.length) return null;
+	const latestSlot = slotLabels.reduce((latest, slot) => (timeToMinutes(slot) > timeToMinutes(latest) ? slot : latest));
+	const exclusiveEndMinutes = timeToMinutes(latestSlot) + 1;
+	return {
+		fromTime: slotLabels.reduce((earliest, slot) => (timeToMinutes(slot) < timeToMinutes(earliest) ? slot : earliest)),
+		toTime: `${String(Math.floor(exclusiveEndMinutes / 60)).padStart(2, "0")}:${String(exclusiveEndMinutes % 60).padStart(2, "0")}`,
+	};
+}
+
+function reservationOverlapsSelectedView(reservation) {
+	const range = getSelectedViewTimeRange();
+	if (!range) return reservationOverlapsSlot(reservation, selectedSlotLabel());
+	return (
+		reservation &&
+		reservation.date === todayIsoDate() &&
+		timeToMinutes(reservation.startTime) < timeToMinutes(range.toTime) &&
+		timeToMinutes(reservation.endTime) >= timeToMinutes(range.fromTime)
+	);
+}
+
 function getReservationForRoomAndSlot(roomName, slotLabel) {
 	return (
 		Object.values(roomReservations).find(
 			(reservation) =>
-				reservation && (reservation.roomName ?? reservation.roomId ?? "") === roomName && reservationOverlapsSlot(reservation, slotLabel),
+				reservation &&
+				(reservation.roomName ?? reservation.roomId ?? "") === roomName &&
+				(slotLabel === selectedSlotLabel() ? reservationOverlapsSelectedView(reservation) : reservationOverlapsSlot(reservation, slotLabel)),
 		) || null
 	);
 }
 
 function getUpcomingReservationForRoom(roomName, slotLabel) {
 	if (getReservationForRoomAndSlot(roomName, slotLabel)) return null;
-	const slotMinutes = timeToMinutes(slotLabel);
+	const range = slotLabel === selectedSlotLabel() ? getSelectedViewTimeRange() : null;
+	const slotMinutes = timeToMinutes(range?.toTime || slotLabel);
 	return (
 		Object.values(roomReservations)
 			.filter(
@@ -1371,7 +1408,7 @@ function getUpcomingReservationForRoom(roomName, slotLabel) {
 					reservation &&
 					(reservation.roomName ?? reservation.roomId ?? "") === roomName &&
 					reservation.date === todayIsoDate() &&
-					timeToMinutes(reservation.startTime) > slotMinutes,
+					timeToMinutes(reservation.startTime) >= slotMinutes,
 			)
 			.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime))[0] || null
 	);
@@ -1822,7 +1859,7 @@ async function saveImport() {
 }
 
 async function clearAllReservations() {
-	if (!confirm("Ryd ALLE reservationer for alle tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Handlingen kan ikke fortrydes.")) return;
+	if (!confirm("Ryd ALLE reservationer og importerede tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Dine opsatte tidsintervaller bevares. Handlingen kan ikke fortrydes.")) return;
 
 	const nextTables = {};
 	timeSlots.forEach((slot) => (nextTables[slotKey(slot)] = {}));
@@ -1836,10 +1873,14 @@ async function clearAllReservations() {
 				runnerOrders: {},
 				"settings/tableNumbers": {},
 				"settings/tableRooms": {},
+				"settings/timeSlots": [],
 			});
 		tables = nextTables;
 		tableNumbers = {};
 		tableRooms = {};
+		timeSlots = [];
+		if (!hasSavedViewGroups) viewGroups = autoViewGroups(timeSlots);
+		if (!viewGroups.some((group) => group.key === selectedSlotKey)) selectedSlotKey = viewGroups[0]?.key || "";
 		kitchenOrders = {};
 		barOrders = {};
 		runnerOrders = {};
@@ -1850,6 +1891,7 @@ async function clearAllReservations() {
 		renderRunner();
 		renderSettingsTableRows();
 		renderTablePaxSummary();
+		if (!settingsModal.classList.contains("hidden")) renderSettingsViewGroups();
 		importMessage.textContent = "Alle reservationer er ryddet";
 	} catch (error) {
 		console.error(error);
