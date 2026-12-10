@@ -2616,8 +2616,8 @@ function openModal(id, slotKey) {
 		...Object.values(tableRooms),
 		...(currentRoom ? [currentRoom] : []),
 	].filter(Boolean)));
-	tableRoomInput.innerHTML = `<option value="">Ikke tildelt</option>${roomOptions
-		.map((room) => `<option value="${escapeHtml(room)}">${escapeHtml(room)}</option>`)
+	tableRoomInput.innerHTML = `<option value="" class="bg-white text-slate-900">Ikke tildelt</option>${roomOptions
+		.map((room) => `<option value="${escapeHtml(room)}" class="bg-white text-slate-900">${escapeHtml(room)}</option>`)
 		.join("")}`;
 	tableRoomInput.value = currentRoom;
 	tableRoomInput.classList.remove("hidden");
