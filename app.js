@@ -224,6 +224,7 @@ const modal = document.querySelector("#tableModal");
 const modalTitle = document.querySelector("#modalTitle");
 const editTableNumberBtn = document.querySelector("#editTableNumber");
 const tableNumberInput = document.querySelector("#tableNumberInput");
+const tableRoomInput = document.querySelector("#tableRoomInput");
 const modalStatus = document.querySelector("#modalStatus");
 const statusHint = document.querySelector("#statusHint");
 const bookingInfo = document.querySelector("#bookingInfo");
@@ -251,7 +252,10 @@ const settingsModal = document.querySelector("#settingsModal");
 const settingsMessage = document.querySelector("#settingsMessage");
 const settingsTabs = document.querySelector("#settingsTabs");
 const settingsRows = document.querySelector("#roomSettingsRows");
-const settingsTabLokaler = document.querySelector("#settingsTabLokaler");
+const settingsTableRows = document.querySelector("#settingsTableRows");
+const tablePaxSummary = document.querySelector("#tablePaxSummary");
+const settingsTabBorde = document.querySelector("#settingsTabBorde");
+const settingsTabPax = document.querySelector("#settingsTabPax");
 const settingsTabDrikkekort = document.querySelector("#settingsTabDrikkekort");
 const settingsTabSelskaber = document.querySelector("#settingsTabSelskaber");
 const settingsRoomReservationsList = document.querySelector("#settingsRoomReservationsList");
@@ -283,6 +287,8 @@ const guideBody = document.querySelector("#guideBody");
 const walkInModal = document.querySelector("#walkInModal");
 const walkInSlot = document.querySelector("#walkInSlot");
 const walkInTable = document.querySelector("#walkInTable");
+const walkInNewTableNumber = document.querySelector("#walkInNewTableNumber");
+const walkInRoom = document.querySelector("#walkInRoom");
 const walkInPax = document.querySelector("#walkInPax");
 const walkInPescetar = document.querySelector("#walkInPescetar");
 const walkInWelcomeDrink = document.querySelector("#walkInWelcomeDrink");
@@ -603,7 +609,18 @@ function getCurrentSlotKey() {
 
 function getSlotsForView(key) {
 	const group = viewGroups.find((candidate) => candidate.key === key);
-	return group ? group.slots.map(slotKey) : (key ? [key] : []);
+	if (group?.slots?.length) return group.slots.map(slotKey);
+	if (group?.fromTime && group?.toTime) {
+		const fromMinutes = timeToMinutes(group.fromTime);
+		const toMinutes = timeToMinutes(group.toTime);
+		return timeSlots
+			.filter((slot) => {
+				const minutes = timeToMinutes(slot);
+				return minutes >= fromMinutes && minutes < toMinutes;
+			})
+			.map(slotKey);
+	}
+	return key ? [key] : [];
 }
 
 function getViewLabel(key) {
@@ -652,7 +669,7 @@ function renderTimeSlotTabs() {
 				}">Nu</span>`
 			: "";
 
-		return `<button data-slot="${key}" class="group flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 text-sm font-bold transition ${colorClasses} ${ringClasses} ${needsAttention ? "time-slot-tab-alert" : ""}"><span>${getViewLabel(key)}${nowBadge}${count ? ` · ${count} borde` : ""}</span></button>`;
+		return `<button data-slot="${escapeHtml(key)}" class="group flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 text-sm font-bold transition ${colorClasses} ${ringClasses} ${needsAttention ? "time-slot-tab-alert" : ""}"><span>${escapeHtml(getViewLabel(key))}${nowBadge}${count ? ` · ${count} borde` : ""}</span></button>`;
 	}).join("");
 	timeSlotTabs.querySelectorAll("[data-slot]").forEach((button) =>
 		button.addEventListener("click", () => {
@@ -669,6 +686,8 @@ function renderTimeSlotTabs() {
 }
 
 function selectedSlotLabel() {
+	const matchingSlots = getSlotsForView(selectedSlotKey);
+	if (matchingSlots.length) return getSlotLabel(matchingSlots[0]);
 	const group = viewGroups.find((candidate) => candidate.key === selectedSlotKey);
 	if (group?.slots?.length) {
 		return timeSlots.find((slot) => slotKey(slot) === slotKey(group.slots[0])) || String(group.slots[0]);
@@ -684,30 +703,47 @@ function computeRoomGroups() {
 	});
 
 	const grouped = new Map();
-	entries.forEach((entry) => {
-		const roomName = tableRooms[String(entry.tableId)] || "Borde";
-		if (!grouped.has(roomName)) {
-			const configuredRoom = settingsRooms.find((room) => room.name === roomName);
-			grouped.set(roomName, {
-				id: `room_${roomName.toLowerCase().replace(/\s+/g, "_")}`,
-				name: roomName,
-				accent: configuredRoom?.accent || "text-slate-700",
-				line: configuredRoom?.line || "bg-slate-500",
-				nav: configuredRoom?.nav || "bg-slate-200 text-slate-700",
-				entries: [],
-			});
-		}
-		grouped.get(roomName).entries.push(entry);
+	const addRoom = (roomName) => {
+		if (grouped.has(roomName)) return grouped.get(roomName);
+		const configuredRoom = settingsRooms.find((room) => room.name === roomName);
+		const group = {
+			id: `room_${roomName.toLowerCase().replace(/\s+/g, "_")}`,
+			name: roomName,
+			accent: configuredRoom?.accent || "text-slate-700",
+			line: configuredRoom?.line || "bg-slate-500",
+			nav: configuredRoom?.nav || "bg-slate-200 text-slate-700",
+			entries: [],
+		};
+		grouped.set(roomName, group);
+		return group;
+	};
+	entries.forEach((entry) => addRoom(tableRooms[String(entry.tableId)] || "Borde").entries.push(entry));
+	const slotLabel = selectedSlotLabel();
+	settingsRooms.forEach((room) => {
+		if (hasReservationForRoomAndSlot(room.name, slotLabel)) addRoom(room.name);
+	});
+	Object.values(roomReservations).forEach((reservation) => {
+		const roomName = reservation.roomName || reservation.roomId;
+		if (roomName && hasReservationForRoomAndSlot(roomName, slotLabel)) addRoom(roomName);
 	});
 
-	return Array.from(grouped.values()).sort((a, b) => a.name.localeCompare(b.name, "da-DK"));
+	const roomOrder = new Map(settingsRooms.map((room, index) => [room.name, index]));
+	return Array.from(grouped.values()).sort((a, b) => {
+		if (a.name === b.name) return 0;
+		if (a.name === "Borde") return 1;
+		if (b.name === "Borde") return -1;
+		const orderA = roomOrder.get(a.name);
+		const orderB = roomOrder.get(b.name);
+		if (orderA !== undefined || orderB !== undefined) return (orderA ?? Infinity) - (orderB ?? Infinity);
+		return a.name.localeCompare(b.name, "da-DK");
+	});
 }
 
 function renderRoomHotbar() {
 	hotbarButtons.innerHTML = currentRoomGroups
 		.map(
 			(room) =>
-				`<button data-room-target="${room.id}" class="room-nav-button rounded-xl px-4 py-2.5 text-sm font-bold transition ${room.nav || "bg-white text-slate-700 ring-1 ring-slate-200"}">${escapeHtml(room.name)}</button>`,
+				`<button data-room-target="${escapeHtml(room.id)}" class="room-nav-button rounded-xl px-4 py-2.5 text-sm font-bold transition ${room.nav || "bg-white text-slate-700 ring-1 ring-slate-200"}">${escapeHtml(room.name)}</button>`,
 		)
 		.join("");
 	hotbarButtons.querySelectorAll("[data-room-target]").forEach((button) =>
@@ -718,7 +754,7 @@ function renderRoomHotbar() {
 				currentRoomGroups.forEach((room) => (room.id === selectedRoom ? collapsedRooms.delete(room.id) : collapsedRooms.add(room.id)));
 				renderTables();
 			}
-			document.querySelector(`#room-${selectedRoom}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+			document.getElementById(`room-${selectedRoom}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 		}),
 	);
 }
@@ -736,7 +772,7 @@ function updateRoomHotbar(activeRoomId) {
 						---------------------------------------------------------------------------- */
 
 function openSettings() {
-	renderSettingsRows();
+	renderSettings();
 	renderSettingsTabs();
 	settingsMessage.textContent = "";
 	settingsModal.classList.remove("hidden");
@@ -748,10 +784,168 @@ function closeSettings() {
 	settingsModal.classList.remove("flex");
 }
 
-function syncRoomEditsFromInputs() {
+function getAllKnownTableIds() {
+	const ids = new Set([...Object.keys(tableNumbers), ...Object.keys(tableRooms)]);
+	Object.values(tables).forEach((slotTables) => Object.keys(slotTables || {}).forEach((id) => ids.add(String(id))));
+	return Array.from(ids).sort(compareByDisplayNumber);
+}
+
+function getTableSlotHints(tableId) {
+	return Object.entries(tables)
+		.map(([slot, slotTables]) => {
+			const table = slotTables?.[tableId];
+			return table ? { slot: getSlotLabel(slot), pax: toQuantity(table.guests) } : null;
+		})
+		.filter(Boolean);
+}
+
+function getTablePaxHint(tableId) {
+	return Math.max(0, ...getTableSlotHints(tableId).map((hint) => hint.pax));
+}
+
+async function persistTableConfiguration(tableId) {
+	if (!window.database) return;
+	await update(ref(window.database), {
+		[`settings/tableNumbers/${tableId}`]: tableNumbers[tableId] || null,
+		[`settings/tableRooms/${tableId}`]: tableRooms[tableId] || null,
+	});
+}
+
+function renderSettingsTableRows() {
+	const ids = getAllKnownTableIds();
+	if (!ids.length) {
+		settingsTableRows.innerHTML = `<p class="text-sm text-slate-400">Ingen borde importeret endnu.</p>`;
+		return;
+	}
+
+	settingsTableRows.innerHTML = ids.map((tableId) => {
+		const hints = getTableSlotHints(tableId)
+			.map(({ slot, pax }) => `<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">${escapeHtml(slot)} · ${pax}p</span>`)
+			.join("");
+		const options = Array.from(new Set([
+			...settingsRooms.map((room) => room.name),
+			...Object.values(tableRooms),
+		].filter(Boolean)));
+		return `<div class="rounded-lg border border-slate-200 px-2 py-1.5">
+			<div class="flex items-center gap-1.5">
+				<input data-table-number="${escapeHtml(tableId)}" type="text" value="${escapeHtml(tableNumbers[tableId] || "")}" placeholder="${escapeHtml(tableId)}" aria-label="Bordnummer for ${escapeHtml(tableId)}" class="w-20 min-w-0 rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-rose-500" />
+				<select data-table-room="${escapeHtml(tableId)}" aria-label="Lokale for bord ${escapeHtml(tableId)}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
+					<option value="">Ikke tildelt</option>
+					${options.map((name) => `<option value="${escapeHtml(name)}" ${tableRooms[tableId] === name ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}
+				</select>
+				<button type="button" data-delete-table="${escapeHtml(tableId)}" class="rounded px-1.5 py-0.5 text-sm font-bold text-rose-600 hover:bg-rose-50" aria-label="Slet bord ${escapeHtml(tableId)}">×</button>
+			</div>
+			${hints ? `<div class="mt-1 flex flex-wrap gap-1">${hints}</div>` : ""}
+		</div>`;
+	}).join("");
+
+	settingsTableRows.querySelectorAll("[data-table-number]").forEach((input) => {
+		input.addEventListener("change", async () => {
+			const id = input.dataset.tableNumber;
+			const value = input.value.trim();
+			if (value) tableNumbers[id] = value;
+			else delete tableNumbers[id];
+			try {
+				await persistTableConfiguration(id);
+				renderSettingsTableRows();
+				renderTablePaxSummary();
+				renderTables();
+				renderKitchen();
+				renderBar();
+				renderRunner();
+				if (!settingsModal.classList.contains("hidden")) renderSettings();
+				settingsMessage.textContent = "Bordnummer gemt";
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke gemme bordnummeret.";
+			}
+		});
+	});
+	settingsTableRows.querySelectorAll("[data-table-room]").forEach((select) => {
+		select.addEventListener("change", async () => {
+			const id = select.dataset.tableRoom;
+			if (select.value) tableRooms[id] = select.value;
+			else delete tableRooms[id];
+			try {
+				await persistTableConfiguration(id);
+				renderSettingsTableRows();
+				renderTables();
+				settingsMessage.textContent = "Bordets lokale gemt";
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke gemme bordets lokale.";
+			}
+		});
+	});
+	settingsTableRows.querySelectorAll("[data-delete-table]").forEach((button) => {
+		button.addEventListener("click", async () => {
+			const id = button.dataset.deleteTable;
+			if (!confirm(`Slet bord ${getDisplayNumber(id)} fra alle tider og bordopsætningen?`)) return;
+			const changes = {
+				[`settings/tableNumbers/${id}`]: null,
+				[`settings/tableRooms/${id}`]: null,
+			};
+			Object.keys(tables).forEach((slot) => {
+				if (tables[slot]?.[id]) {
+					delete tables[slot][id];
+					changes[`tables/${slot}/${id}`] = null;
+				}
+			});
+			[kitchenOrders, barOrders, runnerOrders].forEach((orders, queueIndex) => {
+				const queueName = ["kitchenOrders", "barOrders", "runnerOrders"][queueIndex];
+				Object.entries(orders).forEach(([orderId, order]) => {
+					if (String(order.tableId) === String(id)) {
+						delete orders[orderId];
+						changes[`${queueName}/${orderId}`] = null;
+					}
+				});
+			});
+			delete tableNumbers[id];
+			delete tableRooms[id];
+			try {
+				if (window.database) await update(ref(window.database), changes);
+				renderSettingsTableRows();
+				renderTablePaxSummary();
+				renderTables();
+				renderKitchen();
+				renderBar();
+				renderRunner();
+				settingsMessage.textContent = "Bord slettet";
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke slette bordet.";
+			}
+		});
+	});
+}
+
+function renderTablePaxSummary() {
+	const paxCounts = {};
+	const bookedCounts = {};
+	getAllKnownTableIds().forEach((tableId) => {
+		const pax = getTablePaxHint(tableId);
+		if (!pax) return;
+		paxCounts[pax] = (paxCounts[pax] || 0) + 1;
+		if (getTableSlotHints(tableId).length) bookedCounts[pax] = (bookedCounts[pax] || 0) + 1;
+	});
+	tablePaxSummary.innerHTML = Object.keys(paxCounts).map(Number).sort((a, b) => a - b)
+		.map((pax) => `<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">${pax} pax: ${paxCounts[pax]} borde (${bookedCounts[pax] || 0} booket i dag)</span>`)
+		.join("") || `<p class="text-sm text-slate-400">Ingen bordstørrelser at vise.</p>`;
+}
+
+async function persistSettingsRooms() {
+	if (window.database) {
+		const roomsToSave = settingsRooms.map(({ id, name, accent, line, nav }) => ({ id, name, accent, line, nav }));
+		await update(ref(window.database), { "settings/rooms": roomsToSave });
+	}
+	renderTables();
+	renderWalkInRoomOptions();
+}
+
+function readRoomSettingsInputs() {
 	settingsRows.querySelectorAll("[data-room-name]").forEach((input) => {
 		const index = Number(input.dataset.roomName);
-		if (settingsRooms[index]) settingsRooms[index] = { ...settingsRooms[index], name: input.value };
+		if (settingsRooms[index]) settingsRooms[index] = { ...settingsRooms[index], name: input.value.trim() };
 	});
 	settingsRows.querySelectorAll("[data-room-color]").forEach((select) => {
 		const index = Number(select.dataset.roomColor);
@@ -771,36 +965,131 @@ function renderSettingsRows() {
 
 	settingsRows.innerHTML = settingsRooms.map((room, index) => {
 		const selectedColor = Object.entries(roomColors).find(([, color]) => color.nav === room.nav)?.[0] || "slate";
-		return `<div class="flex items-center gap-2">
-			<input data-room-name="${index}" value="${escapeHtml(room.name)}" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold" aria-label="Lokalnavn" />
-			<select data-room-color="${index}" class="w-28 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs" aria-label="Lokale farve">
+		return `<div class="flex items-center gap-1">
+			<button type="button" data-move-room="${index}:up" ${index === 0 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 text-xs disabled:opacity-30" aria-label="Flyt lokale op">▲</button>
+			<button type="button" data-move-room="${index}:down" ${index === settingsRooms.length - 1 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 text-xs disabled:opacity-30" aria-label="Flyt lokale ned">▼</button>
+			<input data-room-name="${index}" value="${escapeHtml(room.name)}" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-semibold" aria-label="Lokalnavn" />
+			<select data-room-color="${index}" class="w-20 rounded-lg border border-slate-300 bg-white px-1 py-1.5 text-xs" aria-label="Lokale farve">
 				${Object.entries(roomColors).map(([key, color]) => `<option value="${key}" ${key === selectedColor ? "selected" : ""}>${color.label}</option>`).join("")}
 			</select>
-			<button data-remove-room="${index}" class="rounded-lg p-1.5 text-base font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-700" aria-label="Fjern lokale">&times;</button>
+			<button data-remove-room="${index}" class="rounded-lg p-1 text-base font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-700" aria-label="Fjern lokale">&times;</button>
 		</div>`;
 	}).join("");
 
-	settingsRows.querySelectorAll("[data-remove-room]").forEach((button) => button.addEventListener("click", () => {
-		syncRoomEditsFromInputs();
-		settingsRooms.splice(Number(button.dataset.removeRoom), 1);
-		renderSettingsRows();
+	settingsRows.querySelectorAll("[data-room-name]").forEach((input) => input.addEventListener("change", async () => {
+		const index = Number(input.dataset.roomName);
+		const oldName = settingsRooms[index]?.name || "";
+		const newName = input.value.trim();
+		if (!newName || oldName === newName) return;
+		settingsRooms[index] = { ...settingsRooms[index], name: newName };
+		const changes = { "settings/rooms": settingsRooms };
+		Object.entries(tableRooms).forEach(([id, name]) => {
+			if (name === oldName) {
+				tableRooms[id] = newName;
+				changes[`settings/tableRooms/${id}`] = newName;
+			}
+		});
+		Object.entries(roomReservations).forEach(([id, reservation]) => {
+			if (reservation.roomName === oldName) {
+				roomReservations[id] = { ...reservation, roomName: newName };
+				changes[`roomReservations/${id}/roomName`] = newName;
+			}
+		});
+		try {
+			if (window.database) await update(ref(window.database), changes);
+			renderSettingsRows();
+			renderSettingsTableRows();
+			renderRoomReservationsList();
+			renderTables();
+			renderWalkInRoomOptions();
+			settingsMessage.textContent = "Lokalnavn og tilknyttede reservationer opdateret";
+		} catch (error) {
+			console.error(error);
+			settingsMessage.textContent = "Kunne ikke omdøbe lokalet.";
+		}
+	}));
+	settingsRows.querySelectorAll("[data-room-color]").forEach((select) => select.addEventListener("change", async () => {
+		const index = Number(select.dataset.roomColor);
+		settingsRooms[index] = { ...settingsRooms[index], ...roomColors[select.value] };
+		try {
+			await persistSettingsRooms();
+			renderSettingsRows();
+			settingsMessage.textContent = "Lokale-farve gemt";
+		} catch (error) {
+			console.error(error);
+			settingsMessage.textContent = "Kunne ikke gemme lokale-farven.";
+		}
+	}));
+	settingsRows.querySelectorAll("[data-move-room]").forEach((button) => button.addEventListener("click", async () => {
+		readRoomSettingsInputs();
+		const [indexText, direction] = button.dataset.moveRoom.split(":");
+		const index = Number(indexText);
+		const target = index + (direction === "up" ? -1 : 1);
+		if (target < 0 || target >= settingsRooms.length) return;
+		[settingsRooms[index], settingsRooms[target]] = [settingsRooms[target], settingsRooms[index]];
+		try {
+			await persistSettingsRooms();
+			renderSettingsRows();
+		} catch (error) {
+			console.error(error);
+			settingsMessage.textContent = "Kunne ikke ændre rækkefølgen.";
+		}
+	}));
+	settingsRows.querySelectorAll("[data-remove-room]").forEach((button) => button.addEventListener("click", async () => {
+		readRoomSettingsInputs();
+		const index = Number(button.dataset.removeRoom);
+		const room = settingsRooms[index];
+		if (!room) return;
+		const hasReservations = Object.values(roomReservations).some((reservation) => reservation.roomName === room.name);
+		const warning = hasReservations ? " Selskaber knyttet til lokalet beholder navnet, men vil ikke længere være knyttet til et eksisterende lokale." : "";
+		if (!confirm(`Slet lokalet "${room.name}"? Bordene bliver ikke tildelt et lokale.${warning}`)) return;
+		const changes = {};
+		Object.entries(tableRooms).forEach(([id, name]) => {
+			if (name === room.name) {
+				delete tableRooms[id];
+				changes[`settings/tableRooms/${id}`] = null;
+			}
+		});
+		settingsRooms.splice(index, 1);
+		changes["settings/rooms"] = settingsRooms;
+		try {
+			if (window.database) await update(ref(window.database), changes);
+			renderSettingsRows();
+			renderSettingsTableRows();
+			renderTables();
+			renderWalkInRoomOptions();
+			settingsMessage.textContent = "Lokale slettet; tilknyttede borde er ikke tildelt";
+		} catch (error) {
+			console.error(error);
+			settingsMessage.textContent = "Kunne ikke slette lokalet.";
+		}
 	}));
 }
 
-async function saveSettings() {
-	syncRoomEditsFromInputs();
-	settingsRooms = settingsRooms.filter((room) => String(room.name || "").trim()).map((room, index) => ({
-		id: room.id || `room-${index + 1}`,
-		name: room.name.trim(),
-		accent: room.accent,
-		line: room.line,
-		nav: room.nav,
-	}));
-	if (window.database) {
-		await update(ref(window.database), { "settings/rooms": settingsRooms });
+function renderSettings() {
+	renderSettingsRows();
+	renderSettingsTableRows();
+	renderTablePaxSummary();
+}
+
+function renderWalkInRoomOptions() {
+	const names = Array.from(new Set([
+		...settingsRooms.map((room) => room.name),
+		...Object.values(tableRooms),
+	].filter(Boolean)));
+	walkInRoom.innerHTML = `<option value="">Ikke tildelt</option>${names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}`;
+}
+
+async function addSettingsRoom() {
+	readRoomSettingsInputs();
+	settingsRooms.push({ id: `room-${Date.now()}`, name: "Nyt lokale", ...roomColors.slate });
+	try {
+		await persistSettingsRooms();
+		renderSettingsRows();
+	} catch (error) {
+		console.error(error);
+		settingsMessage.textContent = "Kunne ikke tilføje lokalet.";
 	}
-	settingsMessage.textContent = "Lokaler gemt";
-	renderTables();
 }
 
 
@@ -1020,7 +1309,8 @@ function renderSettingsTabs() {
 			isActive ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
 		}`;
 	});
-	settingsTabLokaler.classList.toggle("hidden", activeSettingsTab !== "lokaler");
+	settingsTabBorde.classList.toggle("hidden", activeSettingsTab !== "borde");
+	settingsTabPax.classList.toggle("hidden", activeSettingsTab !== "pax");
 	settingsTabDrikkekort.classList.toggle("hidden", activeSettingsTab !== "drikkekort");
 	settingsTabSelskaber.classList.toggle("hidden", activeSettingsTab !== "selskaber");
 	if (activeSettingsTab === "selskaber") renderRoomReservationsList();
@@ -1039,9 +1329,7 @@ async function resetAllTables() {
 	)
 		return;
 	const nextTables = {};
-	timeSlots.forEach((slot) => {
-		const key = slotKey(slot);
-		const slotTables = tables[key] || {};
+	Object.entries(tables).forEach(([key, slotTables]) => {
 		nextTables[key] = Object.fromEntries(
 			Object.entries(slotTables).map(([id, table]) => [
 				id,
@@ -1087,7 +1375,9 @@ function normalizeImportPayload(raw) {
 			if (time) (bookingSource[String(time)] ||= []).push(booking);
 		});
 	} else if (raw && typeof raw === "object") {
-		bookingSource = raw.bookings && typeof raw.bookings === "object" ? raw.bookings : raw;
+		bookingSource = raw.bookings && typeof raw.bookings === "object" && !Array.isArray(raw.bookings)
+			? raw.bookings
+			: Object.fromEntries(Object.entries(raw).filter(([key, value]) => !["timeSlots", "viewGroups"].includes(key) && Array.isArray(value)));
 	}
 
 	const timeSlots = Array.isArray(raw?.timeSlots) && raw.timeSlots.length
@@ -1097,11 +1387,12 @@ function normalizeImportPayload(raw) {
 	const viewGroups = Array.isArray(raw?.viewGroups) && raw.viewGroups.length
 		? raw.viewGroups
 				.map((group) => ({
-					key: String(group.key || slotKey(group.slots?.[0] || "view")),
+					key: String(group.key || slotKey(group.slots?.[0] || group.fromTime || "view")),
 					label: String(group.label || group.key || "Hold"),
-					slots: (Array.isArray(group.slots) ? group.slots : []).map((slot) => slotKey(slot)),
+					...(Array.isArray(group.slots) && group.slots.length ? { slots: group.slots.map((slot) => slotKey(slot)) } : {}),
+					...(group.fromTime && group.toTime ? { fromTime: String(group.fromTime), toTime: String(group.toTime) } : {}),
 				}))
-				.filter((group) => group.slots.length)
+				.filter((group) => group.slots?.length || (group.fromTime && group.toTime))
 		: autoViewGroups(timeSlots);
 
 	const bookings = {};
@@ -1111,7 +1402,11 @@ function normalizeImportPayload(raw) {
 	Object.entries(bookingSource).forEach(([slot, slotBookings]) => {
 		if (Array.isArray(slotBookings)) bookings[slotKey(slot)] = slotBookings;
 	});
-	return { timeSlots, viewGroups, bookings };
+	const hasIntervalWithoutExplicitSlots = Array.isArray(raw?.viewGroups) && raw.viewGroups.some((group) => group.fromTime && group.toTime);
+	const warnings = hasIntervalWithoutExplicitSlots && !(Array.isArray(raw?.timeSlots) && raw.timeSlots.length)
+		? ["View groups bruger tidsintervaller, men timeSlots mangler. Tidspunkterne blev udledt fra bookings."]
+		: [];
+	return { timeSlots, viewGroups, bookings, warnings };
 }
 
 function bookingToTable(booking, existingTable) {
@@ -1192,29 +1487,32 @@ async function saveImport() {
 			});
 		});
 
+		const nextSelectedSlotKey = normalized.viewGroups[0]?.key || normalized.timeSlots[0]?.replace(":", "") || "";
+
+		if (window.database) {
+			await update(ref(window.database), {
+				tables: nextTables,
+				"settings/timeSlots": normalized.timeSlots,
+				"settings/viewGroups": normalized.viewGroups,
+				"settings/tableNumbers": nextTableNumbers,
+				"settings/tableRooms": nextTableRooms,
+			});
+		}
+
 		timeSlots = normalized.timeSlots;
 		viewGroups = normalized.viewGroups;
 		tables = nextTables;
 		tableNumbers = nextTableNumbers;
 		tableRooms = nextTableRooms;
-		selectedSlotKey = viewGroups[0]?.key || timeSlots[0]?.replace(":", "") || "";
+		selectedSlotKey = nextSelectedSlotKey;
 		collapsedRooms.clear();
-
-		if (window.database) {
-			await update(ref(window.database), {
-				tables,
-				"settings/timeSlots": timeSlots,
-				"settings/viewGroups": viewGroups,
-				"settings/tableNumbers": tableNumbers,
-				"settings/tableRooms": tableRooms,
-			});
-		}
 
 		renderTimeSlotTabs();
 		renderTables();
 		renderKitchen();
 		renderBar();
 		renderRunner();
+		if (!settingsModal.classList.contains("hidden")) renderSettings();
 
 		if (!totalBookings) {
 			importMessage.textContent = "Fandt ingen gyldige reservationer i JSON-teksten.";
@@ -1223,6 +1521,7 @@ async function saveImport() {
 
 		let message = `${totalBookings} reservationer importeret`;
 		if (missingCount) message += ` · ${missingCount} uden bordnr`;
+		if (normalized.warnings.length) message += ` · Advarsel: ${normalized.warnings.join(" ")}`;
 		importMessage.textContent = message;
 		importJson.value = "";
 		setTimeout(closeImportModal, 600);
@@ -1233,19 +1532,13 @@ async function saveImport() {
 }
 
 async function clearAllReservations() {
-	if (!confirm("Ryd ALLE reservationer for alle tidspunkter? Navn, pax, menuvalg og status forsvinder for samtlige borde og kan ikke fortrydes."))
+	if (!confirm("Ryd ALLE reservationer for alle tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Handlingen kan ikke fortrydes."))
 		return;
 
 	const nextTables = {};
 	timeSlots.forEach((slot) => (nextTables[slotKey(slot)] = {}));
 
 	try {
-		tables = nextTables;
-		tableNumbers = {};
-		tableRooms = {};
-		kitchenOrders = {};
-		barOrders = {};
-		runnerOrders = {};
 		if (window.database) await update(ref(window.database), {
 			tables: nextTables,
 			kitchenOrders: {},
@@ -1254,11 +1547,19 @@ async function clearAllReservations() {
 			"settings/tableNumbers": {},
 			"settings/tableRooms": {},
 		});
+		tables = nextTables;
+		tableNumbers = {};
+		tableRooms = {};
+		kitchenOrders = {};
+		barOrders = {};
+		runnerOrders = {};
 		renderTimeSlotTabs();
 		renderTables();
 		renderKitchen();
 		renderBar();
 		renderRunner();
+		renderSettingsTableRows();
+		renderTablePaxSummary();
 		importMessage.textContent = "Alle reservationer er ryddet";
 	} catch (error) {
 		console.error(error);
@@ -1343,11 +1644,11 @@ function renderStatusLegend() {
 }
 
 function renderPaxBreakdown() {
-	const renderBlock = (containerId, slots) => {
-		const el = document.querySelector(`#${containerId}`);
-		if (!el) return;
+	const container = document.querySelector("#paxBreakdownGroups");
+	if (!container) return;
+	container.innerHTML = viewGroups.map((group) => {
 		const counts = {};
-		slots.forEach((slotK) => {
+		getSlotsForView(group.key).forEach((slotK) => {
 			Object.values(tables[slotK] || {}).forEach((table) => {
 				const pax = toQuantity(table.guests);
 				if (pax > 0) counts[pax] = (counts[pax] || 0) + 1;
@@ -1356,26 +1657,17 @@ function renderPaxBreakdown() {
 		const keys = Object.keys(counts)
 			.map(Number)
 			.sort((a, b) => a - b);
-		if (!keys.length) {
-			el.innerHTML = `<span class="text-[11px] italic text-slate-400">Ingen borde</span>`;
-			return;
-		}
-		el.innerHTML = keys
+		const summary = keys.length
 			.map((pax) => {
 				const count = counts[pax];
 				return `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700" title="${count} bord${count === 1 ? "" : "e"} med ${pax} gæster">${pax} pax: <strong>${count}</strong></span>`;
 			})
-			.join("");
-	};
-
-	const ids = ["paxBreakdownMorning", "paxBreakdownAfternoon", "paxBreakdownEvening"];
-	ids.forEach((id, index) => {
-		const group = viewGroups[index];
-		const slots = group ? group.slots.map(slotKey) : [];
-		renderBlock(id, slots);
-		const heading = document.querySelector(`#${id}`)?.previousElementSibling;
-		if (heading && group) heading.textContent = group.label;
-	});
+			.join("") || `<span class="text-[11px] italic text-slate-400">Ingen borde</span>`;
+		return `<div>
+			<p class="mb-1.5 text-xs font-bold text-slate-700">${escapeHtml(group.label)}</p>
+			<div class="flex flex-wrap gap-1">${summary}</div>
+		</div>`;
+	}).join("");
 }
 
 function renderRoomSection(room) {
@@ -1438,9 +1730,9 @@ function renderRoomSection(room) {
 								</div>`
 		: "";
 
-	return `<section id="room-${room.id}" class="room-section" aria-labelledby="room-heading-${room.id}">
-								<button data-room-toggle="${room.id}" aria-expanded="${!isCollapsed}" class="mb-2 flex w-full items-center gap-3 text-left">
-									<span class="h-8 w-1.5 rounded-full ${room.line}"></span><span class="flex-1"><span id="room-heading-${room.id}" class="font-display text-3xl font-bold ${room.accent}">${escapeHtml(room.name)}</span>${countLabel}</span><span class="text-xl text-slate-400">${isCollapsed ? "▸" : "▾"}</span>
+	return `<section id="room-${escapeHtml(room.id)}" class="room-section" aria-labelledby="room-heading-${escapeHtml(room.id)}">
+								<button data-room-toggle="${escapeHtml(room.id)}" aria-expanded="${!isCollapsed}" class="mb-2 flex w-full items-center gap-3 text-left">
+									<span class="h-8 w-1.5 rounded-full ${room.line}"></span><span class="flex-1"><span id="room-heading-${escapeHtml(room.id)}" class="font-display text-3xl font-bold ${room.accent}">${escapeHtml(room.name)}</span>${countLabel}</span><span class="text-xl text-slate-400">${isCollapsed ? "▸" : "▾"}</span>
 								</button>
 								<div class="${isCollapsed ? "hidden" : ""}">${reservationBlock}${slotBlocks}</div>
 							</section>`;
@@ -2285,22 +2577,8 @@ async function saveTableNumber() {
 	if (!activeTableId) return;
 	const tableId = activeTableId;
 	const raw = tableNumberInput.value.trim();
-	const value = raw.replace(/[^0-9]/g, ""); // kun cifre, ellers ignoreres bogstaver
-	const display = value || tableId; // tomt felt = brug booking-nummeret igen
-
-	if (value) tableNumbers[tableId] = value;
-	else delete tableNumbers[tableId];
-
-	stopEditingTableNumber();
-	modalTitle.textContent = value ? `Bord ${display}` : formatTableLabel(tableId);
-
-	// Genoptegning overalt, hvor nummeret vises.
-	renderTables();
-	renderKitchen();
-	renderBar();
-	renderRunner();
-	if (!reservationsModal.classList.contains("hidden")) renderReservationsList();
-	if (!settingsModal.classList.contains("hidden")) 
+	const value = raw;
+	const display = value || tableId;
 
 	try {
 		if (window.database) {
@@ -2308,6 +2586,17 @@ async function saveTableNumber() {
 				[`settings/tableNumbers/${tableId}`]: value || null,
 			});
 		}
+		if (value) tableNumbers[tableId] = value;
+		else delete tableNumbers[tableId];
+		stopEditingTableNumber();
+		modalTitle.textContent = value ? `Bord ${display}` : formatTableLabel(tableId);
+
+		renderTables();
+		renderKitchen();
+		renderBar();
+		renderRunner();
+		if (!reservationsModal.classList.contains("hidden")) renderReservationsList();
+		if (!settingsModal.classList.contains("hidden")) renderSettingsTableRows();
 	} catch (error) {
 		console.error(error);
 		saveMessage.textContent = "Kunne ikke gemme bordskilt-nummer.";
@@ -2321,7 +2610,18 @@ function openModal(id, slotKey) {
 
 	modalTitle.textContent = formatTableLabel(id);
 	stopEditingTableNumber();
-	
+	const currentRoom = tableRooms[String(id)] || "";
+	const roomOptions = Array.from(new Set([
+		...settingsRooms.map((room) => room.name),
+		...Object.values(tableRooms),
+		...(currentRoom ? [currentRoom] : []),
+	].filter(Boolean)));
+	tableRoomInput.innerHTML = `<option value="">Ikke tildelt</option>${roomOptions
+		.map((room) => `<option value="${escapeHtml(room)}">${escapeHtml(room)}</option>`)
+		.join("")}`;
+	tableRoomInput.value = currentRoom;
+	tableRoomInput.classList.remove("hidden");
+
 	tableNote.value = table.note || "";
 	stopEditingBooking();
 	renderBookingInfo(table);
@@ -2548,57 +2848,25 @@ function isTableInUse(slot, tableId) {
 	return Boolean((tables[slot] || {})[tableId]);
 }
 
-function buildTableOptionLabel(tableId, extraSuffix = "") {
-	const display = getDisplayNumber(tableId);
-	const isMissing = display === "Mangler bord nr";
-	return `${isMissing ? display : `Bord ${display}`}${extraSuffix}`;
-}
-
-function buildEmptyTableOptions(slot) {
-	const byRoom = {};
-	const knownIds = new Set();
-	Object.values(tables).forEach((slotTables) => Object.keys(slotTables || {}).forEach((id) => knownIds.add(id)));
-	knownIds.forEach((tableId) => {
-		if (isTableInUse(slot, tableId)) return;
-		const roomName = tableRooms[String(tableId)] || "Borde";
-		if (!byRoom[roomName]) byRoom[roomName] = [];
-		byRoom[roomName].push({ value: tableId, label: buildTableOptionLabel(tableId), sort: Number(getDisplayNumber(tableId)) || 0 });
-	});
-	return byRoom;
-}
-
 function populateWalkInTableOptions() {
-	const slot = walkInSlot.value;
-	const byRoom = buildEmptyTableOptions(slot);
-	let html = '<option value="">— Vælg bord —</option>';
-	Object.keys(byRoom).sort((a, b) => a.localeCompare(b, "da-DK")).forEach((roomName) => {
-		const list = byRoom[roomName];
-		html += `<optgroup label="${escapeHtml(roomName)}">`;
-		list.sort((a, b) => a.sort - b.sort || String(a.value).localeCompare(String(b.value)));
-		list.forEach((opt) => {
-			html += `<option value="${escapeHtml(opt.value)}" data-max-pax="0">${escapeHtml(opt.label)}</option>`;
-		});
-		html += `</optgroup>`;
-	});
-	walkInTable.innerHTML = html;
+	const options = getAllKnownTableIds()
+		.map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(formatTableLabel(id))}${!tableNumbers[id] ? ` · ${escapeHtml(id)}` : ""}${tableRooms[id] ? ` · ${escapeHtml(tableRooms[id])}` : ""}</option>`)
+		.join("");
+	walkInTable.innerHTML = `<option value="">— Mangler bord nr —</option>${options}<option value="__new_table__">Nyt bord...</option>`;
 }
 
-function onWalkInTableChange() {
-	const opt = walkInTable.options[walkInTable.selectedIndex];
-	const maxPax = Number(opt?.dataset?.maxPax) || 0;
-	if (maxPax > 0) {
-		const current = toQuantity(walkInPax.value);
-		if (current > maxPax) walkInPax.value = maxPax;
-	}
-}
-
-function openWalkInForm() {
+function openWalkIn() {
 	walkInSlot.innerHTML = timeSlots.map(
 		(slot) =>
-			`<option value="${slotKey(slot)}" ${slotKey(slot) === selectedSlotKey ? "selected" : ""}>${slot}</option>`,
+			`<option value="${slotKey(slot)}" ${slot === selectedSlotLabel() ? "selected" : ""}>${escapeHtml(slot)}</option>`,
 	).join("");
 
 	populateWalkInTableOptions();
+	renderWalkInRoomOptions();
+	walkInTable.value = "";
+	walkInNewTableNumber.value = "";
+	walkInNewTableNumber.classList.add("hidden");
+	walkInRoom.value = "";
 
 	walkInName.value = "";
 	walkInPax.value = 2;
@@ -2620,14 +2888,21 @@ function closeWalkInForm() {
 	walkInMessage.textContent = "";
 }
 
-async function saveWalkInForm() {
+async function saveWalkIn() {
 	walkInMessage.textContent = "";
 
 	const slot = walkInSlot.value;
-	const tableId = walkInTable.value;
+	if (!slot || !timeSlots.some((time) => slotKey(time) === slot)) {
+		walkInMessage.textContent = "Vælg et gyldigt tidspunkt.";
+		return;
+	}
 
-	if (!tableId) {
-		walkInMessage.textContent = "Vælg et bord.";
+	const tableChoice = walkInTable.value;
+	const isNewNumber = tableChoice === "__new_table__";
+	const rawNewNumber = walkInNewTableNumber.value.trim();
+	if (isNewNumber && !rawNewNumber) {
+		walkInMessage.textContent = "Indtast et bordnummer eller vælg uden bordnummer.";
+		walkInNewTableNumber.focus();
 		return;
 	}
 
@@ -2644,9 +2919,20 @@ async function saveWalkInForm() {
 		return;
 	}
 
-	if (isTableInUse(slot, tableId)) {
-		walkInMessage.textContent = "Bordet er ikke længere ledigt. Vælg et andet.";
-		populateWalkInTableOptions();
+	let tableId;
+	if (isNewNumber) {
+		tableId = rawNewNumber.replace(/[.#$/\[\]]/g, "_");
+		if (!tableId) {
+			walkInMessage.textContent = "Bordnummeret skal indeholde mindst ét gyldigt tegn.";
+			return;
+		}
+	} else if (tableChoice) {
+		tableId = tableChoice;
+	} else {
+		tableId = `walkin_${slot}_${Date.now()}`;
+	}
+
+	if (isTableInUse(slot, tableId) && !confirm("Bordet har allerede en booking i dette tidsrum — overskriv?")) {
 		return;
 	}
 
@@ -2655,8 +2941,6 @@ async function saveWalkInForm() {
 	const wine = toQuantity(walkInWine.value);
 	const pescWine = toQuantity(walkInPescWine.value);
 	const note = walkInNote.value.trim();
-	const timestamp = Date.now();
-
 	const tableData = {
 		name,
 		phone: "",
@@ -2669,26 +2953,42 @@ async function saveWalkInForm() {
 			welcomeDrinkQuantity: welcomeDrink,
 			drinks: {},
 		},
-		status: "arrived",
-		seatedAt: timestamp,
+		status: "empty",
+		seatedAt: null,
 		readySince: null,
 		completedAt: null,
 		isWalkIn: true,
 	};
-	tables[slot] = { ...(tables[slot] || {}), [tableId]: tableData };
+	const nextTableNumbers = { ...tableNumbers };
+	const nextTableRooms = { ...tableRooms };
+	if (isNewNumber) nextTableNumbers[tableId] = rawNewNumber;
+	if (walkInRoom.value) nextTableRooms[tableId] = walkInRoom.value;
+	else delete nextTableRooms[tableId];
+	const nextTables = { ...tables, [slot]: { ...(tables[slot] || {}), [tableId]: tableData } };
 
 	try {
 		if (window.database) {
-			await update(ref(window.database), { [`tables/${slot}/${tableId}`]: tableData });
+			const changes = {
+				[`tables/${slot}/${tableId}`]: tableData,
+				[`settings/tableNumbers/${tableId}`]: nextTableNumbers[tableId] || null,
+				[`settings/tableRooms/${tableId}`]: nextTableRooms[tableId] || null,
+			};
+			await update(ref(window.database), changes);
 		}
 
+		tables = nextTables;
+		tableNumbers = nextTableNumbers;
+		tableRooms = nextTableRooms;
+		const targetView = viewGroups.find((group) => getSlotsForView(group.key).includes(slot))?.key || slot;
 		if (activeView !== "tables") setView("tables");
-		const targetView = slot;
 		if (targetView !== selectedSlotKey) {
 			selectedSlotKey = targetView;
 			renderTimeSlotTabs();
 		}
 		renderTables();
+		renderKitchen();
+		renderBar();
+		renderRunner();
 		closeWalkInForm();
 		closeReservations();
 	} catch (error) {
@@ -2709,38 +3009,60 @@ async function deleteWalkInTable() {
 	const changes = {
 		[`tables/${slot}/${tableId}`]: null,
 	};
+	const kitchenOrderIds = [];
+	const barOrderIds = [];
+	const runnerOrderIds = [];
 
 	Object.entries(kitchenOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
-			delete kitchenOrders[orderId];
+		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+			kitchenOrderIds.push(orderId);
 			changes[`kitchenOrders/${orderId}`] = null;
 		}
 	});
 	Object.entries(barOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
-			delete barOrders[orderId];
+		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+			barOrderIds.push(orderId);
 			changes[`barOrders/${orderId}`] = null;
 		}
 	});
 	Object.entries(runnerOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
-			delete runnerOrders[orderId];
+		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+			runnerOrderIds.push(orderId);
 			changes[`runnerOrders/${orderId}`] = null;
 		}
 	});
 
-	delete tables[slot][tableId];
+	const existsInAnotherSlot = Object.entries(tables).some(([slotKeyValue, slotTables]) =>
+		slotKeyValue !== slot && Boolean(slotTables?.[tableId]),
+	);
+	if (!existsInAnotherSlot) {
+		changes[`settings/tableNumbers/${tableId}`] = null;
+		changes[`settings/tableRooms/${tableId}`] = null;
+	}
 
 	try {
 		if (window.database) await update(ref(window.database), changes);
+		if (tables[slot]) delete tables[slot][tableId];
+		kitchenOrderIds.forEach((orderId) => delete kitchenOrders[orderId]);
+		barOrderIds.forEach((orderId) => delete barOrders[orderId]);
+		runnerOrderIds.forEach((orderId) => delete runnerOrders[orderId]);
+		if (!existsInAnotherSlot) {
+			delete tableNumbers[tableId];
+			delete tableRooms[tableId];
+		}
 		closeModal();
 		renderTables();
 		renderKitchen();
 		renderBar();
 		renderRunner();
 		renderTimeSlotTabs();
+		if (!existsInAnotherSlot) {
+			renderSettingsTableRows();
+			renderTablePaxSummary();
+		}
 	} catch (error) {
 		console.error(error);
+		saveMessage.textContent = "Kunne ikke slette walk-in bordet.";
 	}
 }
 
@@ -3837,12 +4159,7 @@ document.querySelector("#settingsToggle").addEventListener("click", () => {
 });
 document.querySelector("#closeSettings").addEventListener("click", closeSettings);
 document.querySelector("#resetAllTables").addEventListener("click", resetAllTables);
-document.querySelector("#saveSettings").addEventListener("click", saveSettings);
-document.querySelector("#addRoom").addEventListener("click", () => {
-	syncRoomEditsFromInputs();
-	settingsRooms.push({ id: `room-${Date.now()}`, name: "Nyt lokale", ...roomColors.slate });
-	renderSettingsRows();
-});
+document.querySelector("#addRoom").addEventListener("click", addSettingsRoom);
 document.querySelector("#openDrinkCatalog").addEventListener("click", openDrinkCatalogEditor);
 document.querySelector("#closeDrinkCatalog").addEventListener("click", closeDrinkCatalogEditor);
 document.querySelector("#openDrinksPicker").addEventListener("click", openDrinksPicker);
@@ -3878,18 +4195,39 @@ roomReservationModal.addEventListener("click", (event) => {
 });
 
 // Walk-in.
-document.querySelector("#openWalkInForm").addEventListener("click", openWalkInForm);
+document.querySelector("#openWalkInForm").addEventListener("click", openWalkIn);
 document.querySelector("#closeWalkIn").addEventListener("click", closeWalkInForm);
 document.querySelector("#cancelWalkIn").addEventListener("click", closeWalkInForm);
-document.querySelector("#saveWalkIn").addEventListener("click", saveWalkInForm);
+document.querySelector("#saveWalkIn").addEventListener("click", saveWalkIn);
 walkInModal.addEventListener("click", (event) => {
 	if (event.target === walkInModal) closeWalkInForm();
 });
 walkInSlot.addEventListener("change", () => {
 	populateWalkInTableOptions();
-	walkInTable.value = "";
 });
-walkInTable.addEventListener("change", onWalkInTableChange);
+walkInTable.addEventListener("change", () => {
+	const isNew = walkInTable.value === "__new_table__";
+	walkInNewTableNumber.classList.toggle("hidden", !isNew);
+	walkInNewTableNumber.value = "";
+	walkInRoom.value = tableRooms[walkInTable.value] || "";
+	if (isNew) walkInNewTableNumber.focus();
+});
+tableRoomInput.addEventListener("change", async () => {
+	if (!activeTableId) return;
+	const id = String(activeTableId);
+	const roomName = tableRoomInput.value;
+	try {
+		if (window.database) await update(ref(window.database), { [`settings/tableRooms/${id}`]: roomName || null });
+		if (roomName) tableRooms[id] = roomName;
+		else delete tableRooms[id];
+		renderTables();
+		if (!settingsModal.classList.contains("hidden")) renderSettingsTableRows();
+	} catch (error) {
+		console.error(error);
+		tableRoomInput.value = tableRooms[id] || "";
+		saveMessage.textContent = "Kunne ikke gemme bordets lokale.";
+	}
+});
 
 // Guide.
 document.querySelector("#guideToggle").addEventListener("click", () => {
@@ -3967,10 +4305,6 @@ if (hasFirebaseConfig) {
 	try {
 		const app = initializeApp(firebaseConfig);
 		window.database = getDatabase(app);
-		update(ref(window.database), {
-			"settings/tableMaxPax": null,
-			"settings/combinedTables": null,
-		}).catch(() => {});
 
 		onValue(ref(window.database, "tables"), (snapshot) => {
 			const value = snapshot.val() || {};
@@ -3982,7 +4316,7 @@ if (hasFirebaseConfig) {
 			if (!hasAutoSelectedSlot) {
 				hasAutoSelectedSlot = true;
 				const firstWithData = timeSlots.map(slotKey).find((k) => Object.keys(tables[k]).length > 0);
-				const group = viewGroups.find((candidate) => candidate.slots.some((slot) => slotKey(slot) === firstWithData));
+				const group = viewGroups.find((candidate) => getSlotsForView(candidate.key).includes(firstWithData));
 				selectedSlotKey = group?.key || viewGroups[0]?.key || firstWithData || "";
 			}
 
@@ -4023,17 +4357,26 @@ if (hasFirebaseConfig) {
 				line: room.line || "bg-slate-500",
 				nav: room.nav || "bg-slate-200 text-slate-700",
 			})) : settingsRooms;
-			if (!settingsModal.classList.contains("hidden") && activeSettingsTab === "lokaler") renderSettingsRows();
+			if (!settingsModal.classList.contains("hidden") && activeSettingsTab === "borde") {
+				renderSettingsRows();
+				renderSettingsTableRows();
+			}
 			renderTables();
+			renderWalkInRoomOptions();
 		});
 
 		onValue(ref(window.database, "settings/tableRooms"), (snapshot) => {
 			tableRooms = snapshot.val() || {};
+			if (!settingsModal.classList.contains("hidden")) renderSettingsTableRows();
 			renderTables();
 		});
 
 		onValue(ref(window.database, "settings/tableNumbers"), (snapshot) => {
 			tableNumbers = snapshot.val() || {};
+			if (!settingsModal.classList.contains("hidden")) {
+				renderSettingsTableRows();
+				renderTablePaxSummary();
+			}
 			renderTables();
 			if (activeView === "kitchen") renderKitchen();
 			if (activeView === "bar") renderBar();

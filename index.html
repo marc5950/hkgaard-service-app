@@ -99,20 +99,7 @@
 					<span class="flex items-center gap-2">🪑 <span>Bordstørrelser til opsætning</span></span>
 					<span class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Klik for detaljer</span>
 				</summary>
-				<div class="grid grid-cols-1 gap-3 border-t border-slate-100 p-3 sm:grid-cols-3">
-					<div>
-						<p class="mb-1.5 text-xs font-bold text-rose-700">Formiddag</p>
-						<div id="paxBreakdownMorning" class="flex flex-wrap gap-1"></div>
-					</div>
-					<div>
-						<p class="mb-1.5 text-xs font-bold text-amber-700">17:30</p>
-						<div id="paxBreakdownAfternoon" class="flex flex-wrap gap-1"></div>
-					</div>
-					<div>
-						<p class="mb-1.5 text-xs font-bold text-emerald-700">19:45</p>
-						<div id="paxBreakdownEvening" class="flex flex-wrap gap-1"></div>
-					</div>
-				</div>
+				<div id="paxBreakdownGroups" class="grid grid-cols-1 gap-3 border-t border-slate-100 p-3 sm:grid-cols-2 lg:grid-cols-3"></div>
 			</details>
 
 			<div id="statusLegend" class="mb-6 flex flex-wrap gap-2" aria-label="Statusforklaring">
@@ -260,10 +247,14 @@
 								<input
 									id="tableNumberInput"
 									type="text"
-									inputmode="numeric"
-									maxlength="4"
+									maxlength="20"
 									class="hidden mt-1 w-20 rounded-lg border border-white/30 bg-white/10 px-2 py-1 text-2xl font-bold text-white outline-none focus:border-white/60 focus:ring-2 focus:ring-white/30"
 									aria-label="Bordskilt-nummer" />
+								<select
+									id="tableRoomInput"
+									class="mt-1 hidden cursor-pointer rounded-lg border border-white/30 bg-slate-800 px-2.5 py-1 text-sm font-bold text-white outline-none hover:bg-white/20 focus:border-white/60 focus:ring-2 focus:ring-white/30"
+									aria-label="Lokale for bord"
+									title="Lokale for bord"></select>
 							</div>
 							<p id="modalStatus" class="mt-1 text-xs font-bold uppercase tracking-[.18em] text-white/70">Ledigt</p>
 						</div>
@@ -419,23 +410,30 @@
 				</div>
 				<div class="space-y-3 p-4 sm:p-5">
 					<nav id="settingsTabs" class="flex gap-1 overflow-x-auto border-b border-slate-200 pb-2" aria-label="Vælg opsætningssektion">
-						<button data-settings-tab="lokaler" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🏠 Lokaler</button>
+						<button data-settings-tab="borde" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🪑 Borde &amp; lokaler</button>
+						<button data-settings-tab="pax" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">📊 Bordstørrelser</button>
 						<button data-settings-tab="drikkekort" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🍷 Drikkekort</button>
 						<button data-settings-tab="selskaber" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🎉 Selskaber</button>
 					</nav>
-					<div id="settingsTabLokaler" class="space-y-3">
+					<div id="settingsTabBorde" class="space-y-3">
 						<p class="text-sm text-slate-500">Navngiv lokalerne og deres farve. Borde kommer fra den daglige import.</p>
+						<div>
+							<p class="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Borde</p>
+							<div id="settingsTableRows" class="max-h-64 space-y-1.5 overflow-y-auto pr-1"></div>
+						</div>
+						<div class="border-t border-slate-200 pt-3">
+							<p class="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Lokaler</p>
 						<div id="roomSettingsRows" class="space-y-1.5"></div>
 						<button
 							id="addRoom"
 							class="inline-flex rounded-lg border-2 border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
 							+ Tilføj lokale
 						</button>
-						<button
-							id="saveSettings"
-							class="mt-2 w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-bold text-white hover:bg-slate-700">
-							Gem lokaler
-						</button>
+						</div>
+					</div>
+					<div id="settingsTabPax" class="hidden space-y-3">
+						<p class="text-sm text-slate-500">Overblik over største bookingstørrelse pr. bord på tværs af importerede tider.</p>
+						<div id="tablePaxSummary" class="flex flex-wrap gap-1.5"></div>
 					</div>
 					<div id="settingsTabDrikkekort" class="hidden space-y-3">
 						<div class="flex items-center justify-between gap-2">
@@ -753,9 +751,11 @@
 						<select
 							id="walkInTable"
 							class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"></select>
-						<p class="mt-1 text-[11px] text-slate-400">
-							Kun ledige borde vises, grupperet pr. lokale. Kombinerede borde (fx 101+102) vises som ét valg, hvis begge enkeltborde er ledige.
-						</p>
+						<input id="walkInNewTableNumber" type="text" class="mt-2 hidden w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" placeholder="Indtast nyt bordnummer" aria-label="Nyt bordnummer" />
+					</div>
+					<div>
+						<label for="walkInRoom" class="mb-1 block text-xs font-bold text-slate-700">Lokale (valgfrit)</label>
+						<select id="walkInRoom" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"></select>
 					</div>
 					<div>
 						<label for="walkInName" class="mb-1 block text-xs font-bold text-slate-700">Navn</label>
@@ -875,24 +875,26 @@
 Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Udled tidspunkter og eventuelle visningsgrupper fra PDF'en; brug ikke faste Dining Week-tider eller bordnumre.
 
 - timeSlots skal indeholde alle bookingtidspunkter som "HH:MM".
-- viewGroups er valgfrit. Hvis PDF'en opdeler tiderne i seatings/hold, angiv grupper med en unik key, en læsbar label og slots som HHMM uden kolon. Hvis der ikke er en naturlig opdeling, kan viewGroups udelades.
+- viewGroups er valgfrit. Brug fromTime/toTime til tidsintervaller (fromTime er inklusiv, toTime eksklusiv). Hvis der ikke er en naturlig opdeling, kan viewGroups udelades.
 - bookings grupperer reservationerne efter tidspunkt. table er kun med, hvis bordnummeret faktisk fremgår af PDF'en; udelad feltet, hvis der ikke er et bordnummer.
 - room er valgfrit og skal kun udfyldes, hvis lokalet fremgår af PDF'en.
 - Medtag name, phone, pax, pescetar, vinmenu, drikmenu, gt og note, når oplysningerne findes. Brug 0 for manglende antal i felterne pescetar, vinmenu, drikmenu og gt; brug "" for manglende tekst.
 - Returnér kun gyldig JSON uden markdown eller forklarende tekst.
 
 {
-  "timeSlots": ["17:00", "18:30", "20:00"],
+  "timeSlots": ["11:45", "12:30", "17:30", "19:45"],
   "viewGroups": [
-    { "key": "seating1", "label": "1. seating", "slots": ["1700"] },
-    { "key": "seating2", "label": "2. seating", "slots": ["1830", "2000"] }
+    { "key": "formiddag", "label": "Formiddag", "fromTime": "11:00", "toTime": "17:00" },
+    { "key": "aften", "label": "Aften", "fromTime": "17:00", "toTime": "23:59" }
   ],
   "bookings": {
-    "17:00": [
-      { "table": "5", "name": "Henrik Oluf Pedersen", "phone": "+4540425450", "pax": 8, "room": "Cafe", "pescetar": 2, "vinmenu": 6, "drikmenu": 0, "gt": 0, "note": "" },
-      { "name": "Jane Hansen", "pax": 2, "pescetar": 0, "vinmenu": 0, "drikmenu": 0, "gt": 0, "note": "" }
+    "11:45": [
+      { "table": "101", "name": "Familien Hansen", "pax": 4, "room": "Cafe" },
+      { "name": "Walk-in plads", "pax": 2 }
     ],
-    "18:30": []
+    "17:30": [
+      { "table": "A1", "name": "Julefrokost", "pax": 8, "room": "Festsal" }
+    ]
   }
 }</pre
 					>
@@ -905,7 +907,7 @@ Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Udle
 						rows="10"
 						spellcheck="false"
 						class="w-full resize-y rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs outline-none transition focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
-						placeholder='{"timeSlots":["17:00"],"bookings":{"17:00":[{"table":"5","name":"Henrik","pax":4,"room":"Cafe"}]}}'></textarea>
+						placeholder='{"timeSlots":["11:45","12:30","17:30","19:45"],"viewGroups":[{"key":"formiddag","label":"Formiddag","fromTime":"11:00","toTime":"17:00"},{"key":"aften","label":"Aften","fromTime":"17:00","toTime":"23:59"}],"bookings":{"11:45":[{"table":"101","name":"Familien Hansen","pax":4,"room":"Cafe"},{"name":"Walk-in plads","pax":2}],"17:30":[{"table":"A1","name":"Julefrokost","pax":8,"room":"Festsal"}]}}'></textarea>
 					<div class="grid grid-cols-2 gap-2">
 						<button
 							id="closeImportBottom"
