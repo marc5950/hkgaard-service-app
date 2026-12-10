@@ -2,7 +2,7 @@
 						   BORDSTYRING · HESTKØBGAARD
 						   ============================================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, onValue, push, ref, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { get, getDatabase, onValue, push, ref, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const firebaseConfig = {
 	apiKey: "AIzaSyDbJPv3shtCSQ4ncWeVv8mt005_v6kSpfY",
@@ -20,6 +20,7 @@ const firebaseConfig = {
 
 let timeSlots = [];
 let viewGroups = [];
+let hasSavedViewGroups = false;
 let tables = {};
 let tableNumbers = {};
 let tableRooms = {};
@@ -177,7 +178,7 @@ const collapsedRooms = new Set();
 let reservationsSlotFilter = null;
 
 let roomReservations = {};
-let activeSettingsTab = "lokaler";
+let activeSettingsTab = "borde";
 let editingRoomReservationId = null;
 
 /* ----------------------------------------------------------------------------
@@ -255,6 +256,7 @@ const settingsRows = document.querySelector("#roomSettingsRows");
 const settingsTableRows = document.querySelector("#settingsTableRows");
 const tablePaxSummary = document.querySelector("#tablePaxSummary");
 const settingsTabBorde = document.querySelector("#settingsTabBorde");
+const settingsTabTider = document.querySelector("#settingsTabTider");
 const settingsTabPax = document.querySelector("#settingsTabPax");
 const settingsTabDrikkekort = document.querySelector("#settingsTabDrikkekort");
 const settingsTabSelskaber = document.querySelector("#settingsTabSelskaber");
@@ -609,7 +611,6 @@ function getCurrentSlotKey() {
 
 function getSlotsForView(key) {
 	const group = viewGroups.find((candidate) => candidate.key === key);
-	if (group?.slots?.length) return group.slots.map(slotKey);
 	if (group?.fromTime && group?.toTime) {
 		const fromMinutes = timeToMinutes(group.fromTime);
 		const toMinutes = timeToMinutes(group.toTime);
@@ -620,7 +621,8 @@ function getSlotsForView(key) {
 			})
 			.map(slotKey);
 	}
-	return key ? [key] : [];
+	if (group?.slots?.length) return group.slots.map(slotKey);
+	return [];
 }
 
 function getViewLabel(key) {
@@ -1070,6 +1072,189 @@ function renderSettings() {
 	renderSettingsRows();
 	renderSettingsTableRows();
 	renderTablePaxSummary();
+	renderSettingsViewGroups();
+}
+
+function getViewGroupSlots(group, slots = timeSlots) {
+	if (group?.fromTime && group?.toTime) {
+		const fromMinutes = timeToMinutes(group.fromTime);
+		const toMinutes = timeToMinutes(group.toTime);
+		return slots.filter((slot) => {
+			const minutes = timeToMinutes(slot);
+			return minutes >= fromMinutes && minutes < toMinutes;
+		}).map(slotKey);
+	}
+	return group?.slots?.length ? group.slots.map(slotKey) : [];
+}
+
+function getViewGroupEditorRange(group) {
+	if (group?.fromTime && group?.toTime) return { fromTime: group.fromTime, toTime: group.toTime };
+	if (group?.slots?.length === 1) {
+		const slotIndex = timeSlots.findIndex((slot) => slotKey(slot) === slotKey(group.slots[0]));
+		if (slotIndex >= 0) {
+			return {
+				fromTime: timeSlots[slotIndex],
+				toTime: timeSlots[slotIndex + 1] || "23:59",
+			};
+		}
+	}
+	return { fromTime: "", toTime: "" };
+}
+
+function renderSettingsViewGroups() {
+	const rows = document.querySelector("#settingsViewGroups");
+	const warnings = document.querySelector("#settingsViewGroupWarnings");
+	if (!rows || !warnings) return;
+
+	rows.innerHTML = viewGroups.map((group, index) => {
+		const coveredSlots = getViewGroupSlots(group);
+		const editorRange = getViewGroupEditorRange(group);
+		const preview = coveredSlots.length
+			? coveredSlots.map((slot) => escapeHtml(getSlotLabel(slot))).join(", ")
+			: "ingen tidspunkter";
+		return `<div class="rounded-lg border border-slate-200 p-2">
+			<div class="flex items-center gap-1.5">
+				<button type="button" data-move-view-group="${index}:up" ${index === 0 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 py-1 text-xs disabled:opacity-30" aria-label="Flyt fane op">▲</button>
+				<button type="button" data-move-view-group="${index}:down" ${index === viewGroups.length - 1 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 py-1 text-xs disabled:opacity-30" aria-label="Flyt fane ned">▼</button>
+				<input data-view-group-label="${index}" type="text" value="${escapeHtml(group.label || "")}" aria-label="Fanenavn" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-semibold" />
+				<button type="button" data-delete-view-group="${index}" class="rounded px-1.5 py-0.5 text-base font-bold text-rose-600 hover:bg-rose-50" aria-label="Slet fane">&times;</button>
+			</div>
+			<div class="mt-2 grid grid-cols-2 gap-2">
+				<label class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Fra
+					<input data-view-group-from="${index}" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" value="${escapeHtml(editorRange.fromTime)}" aria-label="Starttid for ${escapeHtml(group.label || "fane")} (24-timers format)" class="mt-0.5 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-normal text-slate-800" />
+				</label>
+				<label class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Til (eksklusiv)
+					<input data-view-group-to="${index}" type="text" inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" value="${escapeHtml(editorRange.toTime)}" aria-label="Sluttid for ${escapeHtml(group.label || "fane")} (24-timers format)" class="mt-0.5 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-normal text-slate-800" />
+				</label>
+			</div>
+			<p class="mt-1.5 text-[11px] text-slate-500">Dækker: ${preview}</p>
+		</div>`;
+	}).join("") || `<p class="text-sm text-slate-400">Ingen faner endnu. Tilføj et tidsinterval eller auto-opret fra tidspunkter.</p>`;
+
+	const coverage = new Map(timeSlots.map((slot) => [slotKey(slot), []]));
+	const emptyGroups = [];
+	viewGroups.forEach((group) => {
+		const coveredSlots = getViewGroupSlots(group);
+		if (!coveredSlots.length) emptyGroups.push(group.label || "Uden navn");
+		coveredSlots.forEach((slot) => {
+			if (!coverage.has(slot)) coverage.set(slot, []);
+			coverage.get(slot).push(group.label || "Uden navn");
+		});
+	});
+
+	const uncovered = timeSlots.filter((slot) => !(coverage.get(slotKey(slot)) || []).length);
+	const overlapping = Array.from(coverage.entries()).filter(([, labels]) => labels.length > 1);
+	const messages = [];
+	if (uncovered.length) messages.push(`Disse tidspunkter vises ikke på nogen fane: ${uncovered.map(escapeHtml).join(", ")}`);
+	emptyGroups.forEach((label) => messages.push(`Fanen '${escapeHtml(label)}' dækker ingen tidspunkter`));
+	if (overlapping.length) {
+		messages.push(`${overlapping.map(([slot]) => escapeHtml(getSlotLabel(slot))).join(", ")} vises på flere faner (OK, men dobbelt-tjek)`);
+	}
+	warnings.innerHTML = messages.length
+		? messages.map((message) => `<p>${message}</p>`).join("")
+		: "";
+	warnings.classList.toggle("hidden", !messages.length);
+
+	rows.querySelectorAll("[data-view-group-label], [data-view-group-from], [data-view-group-to]").forEach((input) => {
+		input.addEventListener("change", () => {
+			const index = Number(input.dataset.viewGroupLabel ?? input.dataset.viewGroupFrom ?? input.dataset.viewGroupTo);
+			if (!viewGroups[index]) return;
+			const field = input.hasAttribute("data-view-group-label") ? "label" : input.hasAttribute("data-view-group-from") ? "fromTime" : "toTime";
+			const nextGroups = viewGroups.map((group, groupIndex) => {
+				if (groupIndex !== index) return group;
+				if (field === "label") return { ...group, label: input.value };
+				const { slots, ...intervalGroup } = group;
+				return { ...intervalGroup, ...getViewGroupEditorRange(group), [field]: input.value };
+			});
+			const editedGroup = nextGroups[index];
+			if (field !== "label") {
+				const validTime = (time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+				if (!validTime(editedGroup.fromTime) || !validTime(editedGroup.toTime) || timeToMinutes(editedGroup.fromTime) >= timeToMinutes(editedGroup.toTime)) {
+					settingsMessage.classList.remove("text-emerald-700");
+					settingsMessage.classList.add("text-rose-700");
+					settingsMessage.textContent = "Indtast et gyldigt tidsinterval i 24-timers format (HH:MM), hvor Fra er før Til.";
+					renderSettingsViewGroups();
+					return;
+				}
+			}
+			void saveViewGroups(nextGroups);
+		});
+	});
+	rows.querySelectorAll("[data-move-view-group]").forEach((button) => {
+		button.addEventListener("click", () => {
+			const [indexText, direction] = button.dataset.moveViewGroup.split(":");
+			const index = Number(indexText);
+			const target = index + (direction === "up" ? -1 : 1);
+			if (target < 0 || target >= viewGroups.length) return;
+			const nextGroups = [...viewGroups];
+			[nextGroups[index], nextGroups[target]] = [nextGroups[target], nextGroups[index]];
+			void saveViewGroups(nextGroups);
+		});
+	});
+	rows.querySelectorAll("[data-delete-view-group]").forEach((button) => {
+		button.addEventListener("click", () => {
+			const index = Number(button.dataset.deleteViewGroup);
+			const group = viewGroups[index];
+			if (!group) return;
+			const groupSlots = getViewGroupSlots(group);
+			const otherSlots = new Set(viewGroups.filter((_, groupIndex) => groupIndex !== index).flatMap((other) => getViewGroupSlots(other)));
+			const uncoveredByDelete = groupSlots.filter((slot) => !otherSlots.has(slot));
+			const warnings = [];
+			if (viewGroups.length === 1) warnings.push("Dette er den eneste fane.");
+			if (uncoveredByDelete.length) warnings.push(`Disse tidspunkter bliver ikke længere vist på en fane: ${uncoveredByDelete.map(getSlotLabel).join(", ")}.`);
+			if (!confirm(`Slet fanen "${group.label || "Uden navn"}"?${warnings.length ? ` ${warnings.join(" ")}` : ""}`)) return;
+			void saveViewGroups(viewGroups.filter((_, groupIndex) => groupIndex !== index));
+		});
+	});
+}
+
+async function saveViewGroups(nextGroups) {
+	const previousGroups = viewGroups;
+	const previousSelectedSlotKey = selectedSlotKey;
+	viewGroups = nextGroups;
+	if (!viewGroups.some((group) => group.key === selectedSlotKey)) selectedSlotKey = viewGroups[0]?.key || "";
+
+	const renderUpdatedViews = () => {
+		renderTimeSlotTabs();
+		renderTables();
+		renderKitchen();
+		renderBar();
+		renderRunner();
+		renderSettingsViewGroups();
+	};
+	renderUpdatedViews();
+
+	try {
+		if (window.database) await update(ref(window.database), { "settings/viewGroups": nextGroups });
+		hasSavedViewGroups = true;
+		settingsMessage.classList.remove("text-rose-700");
+		settingsMessage.classList.add("text-emerald-700");
+		settingsMessage.textContent = "Gemt";
+	} catch (error) {
+		console.error("Kunne ikke gemme tidsfaner:", error);
+		viewGroups = previousGroups;
+		selectedSlotKey = previousSelectedSlotKey;
+		renderUpdatedViews();
+		settingsMessage.classList.remove("text-emerald-700");
+		settingsMessage.classList.add("text-rose-700");
+		settingsMessage.textContent = "Kunne ikke gemme tidsfanerne.";
+	}
+}
+
+function addViewGroup() {
+	const label = "Nyt hold";
+	const nextGroups = [...viewGroups, {
+		key: slotKey(`${label}${Date.now()}`),
+		label,
+		fromTime: "11:00",
+		toTime: "17:00",
+	}];
+	void saveViewGroups(nextGroups);
+}
+
+function autoCreateViewGroups() {
+	if (!confirm("Auto-opret faner fra alle importerede tidspunkter? De nuværende faner erstattes.")) return;
+	void saveViewGroups(autoViewGroups(timeSlots));
 }
 
 function renderWalkInRoomOptions() {
@@ -1310,6 +1495,7 @@ function renderSettingsTabs() {
 		}`;
 	});
 	settingsTabBorde.classList.toggle("hidden", activeSettingsTab !== "borde");
+	settingsTabTider.classList.toggle("hidden", activeSettingsTab !== "tider");
 	settingsTabPax.classList.toggle("hidden", activeSettingsTab !== "pax");
 	settingsTabDrikkekort.classList.toggle("hidden", activeSettingsTab !== "drikkekort");
 	settingsTabSelskaber.classList.toggle("hidden", activeSettingsTab !== "selskaber");
@@ -1319,6 +1505,7 @@ function renderSettingsTabs() {
 function switchSettingsTab(tabId) {
 	activeSettingsTab = tabId;
 	renderSettingsTabs();
+	if (tabId === "tider") renderSettingsViewGroups();
 }
 
 async function resetAllTables() {
@@ -1384,17 +1571,6 @@ function normalizeImportPayload(raw) {
 		? raw.timeSlots.map(String)
 		: Object.keys(bookingSource).filter((key) => Array.isArray(bookingSource[key])).map(String);
 
-	const viewGroups = Array.isArray(raw?.viewGroups) && raw.viewGroups.length
-		? raw.viewGroups
-				.map((group) => ({
-					key: String(group.key || slotKey(group.slots?.[0] || group.fromTime || "view")),
-					label: String(group.label || group.key || "Hold"),
-					...(Array.isArray(group.slots) && group.slots.length ? { slots: group.slots.map((slot) => slotKey(slot)) } : {}),
-					...(group.fromTime && group.toTime ? { fromTime: String(group.fromTime), toTime: String(group.toTime) } : {}),
-				}))
-				.filter((group) => group.slots?.length || (group.fromTime && group.toTime))
-		: autoViewGroups(timeSlots);
-
 	const bookings = {};
 	timeSlots.forEach((slot) => {
 		bookings[slotKey(slot)] = Array.isArray(bookingSource[slot]) ? bookingSource[slot] : [];
@@ -1402,11 +1578,7 @@ function normalizeImportPayload(raw) {
 	Object.entries(bookingSource).forEach(([slot, slotBookings]) => {
 		if (Array.isArray(slotBookings)) bookings[slotKey(slot)] = slotBookings;
 	});
-	const hasIntervalWithoutExplicitSlots = Array.isArray(raw?.viewGroups) && raw.viewGroups.some((group) => group.fromTime && group.toTime);
-	const warnings = hasIntervalWithoutExplicitSlots && !(Array.isArray(raw?.timeSlots) && raw.timeSlots.length)
-		? ["View groups bruger tidsintervaller, men timeSlots mangler. Tidspunkterne blev udledt fra bookings."]
-		: [];
-	return { timeSlots, viewGroups, bookings, warnings };
+	return { timeSlots, bookings, warnings: [] };
 }
 
 function bookingToTable(booking, existingTable) {
@@ -1460,7 +1632,26 @@ async function saveImport() {
 	}
 
 	try {
+		if (window.database && !hasSavedViewGroups) {
+			const viewGroupsSnapshot = await get(ref(window.database, "settings/viewGroups"));
+			if (viewGroupsSnapshot.exists()) {
+				const savedViewGroups = viewGroupsSnapshot.val();
+				if (Array.isArray(savedViewGroups)) viewGroups = savedViewGroups;
+				hasSavedViewGroups = true;
+			}
+		}
 		const normalized = normalizeImportPayload(parsedJson);
+		const isFirstImport = !hasSavedViewGroups;
+		const nextViewGroups = isFirstImport ? autoViewGroups(normalized.timeSlots) : viewGroups;
+		const newSlotKeys = new Set(normalized.timeSlots.map(slotKey));
+		const groupsPointToRemovedSlots = !isFirstImport && viewGroups.some((group) => {
+			if (group.slots?.length) return group.slots.some((slot) => !newSlotKeys.has(slotKey(slot)));
+			if (group.fromTime && group.toTime) {
+				const hadCoveredSlots = getViewGroupSlots(group, timeSlots).length > 0;
+				return hadCoveredSlots && getViewGroupSlots(group, normalized.timeSlots).length === 0;
+			}
+			return false;
+		});
 		const nextTables = {};
 		const nextTableNumbers = {};
 		const nextTableRooms = {};
@@ -1487,20 +1678,24 @@ async function saveImport() {
 			});
 		});
 
-		const nextSelectedSlotKey = normalized.viewGroups[0]?.key || normalized.timeSlots[0]?.replace(":", "") || "";
+		const nextSelectedSlotKey = nextViewGroups.some((group) => group.key === selectedSlotKey)
+			? selectedSlotKey
+			: nextViewGroups[0]?.key || "";
 
 		if (window.database) {
-			await update(ref(window.database), {
+			const changes = {
 				tables: nextTables,
 				"settings/timeSlots": normalized.timeSlots,
-				"settings/viewGroups": normalized.viewGroups,
 				"settings/tableNumbers": nextTableNumbers,
 				"settings/tableRooms": nextTableRooms,
-			});
+			};
+			if (isFirstImport) changes["settings/viewGroups"] = nextViewGroups;
+			await update(ref(window.database), changes);
 		}
 
 		timeSlots = normalized.timeSlots;
-		viewGroups = normalized.viewGroups;
+		if (isFirstImport) viewGroups = nextViewGroups;
+		if (isFirstImport) hasSavedViewGroups = true;
 		tables = nextTables;
 		tableNumbers = nextTableNumbers;
 		tableRooms = nextTableRooms;
@@ -1516,12 +1711,17 @@ async function saveImport() {
 
 		if (!totalBookings) {
 			importMessage.textContent = "Fandt ingen gyldige reservationer i JSON-teksten.";
+			if (groupsPointToRemovedSlots) {
+				importMessage.textContent += " Nogle view groups peger på tidspunkter der ikke længere findes — ret dem i Opsætning → Tider.";
+			}
 			return;
 		}
 
 		let message = `${totalBookings} reservationer importeret`;
 		if (missingCount) message += ` · ${missingCount} uden bordnr`;
-		if (normalized.warnings.length) message += ` · Advarsel: ${normalized.warnings.join(" ")}`;
+		if (groupsPointToRemovedSlots) {
+			message += " · Nogle view groups peger på tidspunkter der ikke længere findes — ret dem i Opsætning → Tider.";
+		}
 		importMessage.textContent = message;
 		importJson.value = "";
 		setTimeout(closeImportModal, 600);
@@ -1657,7 +1857,7 @@ function renderPaxBreakdown() {
 		const keys = Object.keys(counts)
 			.map(Number)
 			.sort((a, b) => a - b);
-		const summary = keys.length
+		const summary = keys
 			.map((pax) => {
 				const count = counts[pax];
 				return `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700" title="${count} bord${count === 1 ? "" : "e"} med ${pax} gæster">${pax} pax: <strong>${count}</strong></span>`;
@@ -4160,6 +4360,8 @@ document.querySelector("#settingsToggle").addEventListener("click", () => {
 document.querySelector("#closeSettings").addEventListener("click", closeSettings);
 document.querySelector("#resetAllTables").addEventListener("click", resetAllTables);
 document.querySelector("#addRoom").addEventListener("click", addSettingsRoom);
+document.querySelector("#addViewGroup").addEventListener("click", addViewGroup);
+document.querySelector("#autoCreateViewGroups").addEventListener("click", autoCreateViewGroups);
 document.querySelector("#openDrinkCatalog").addEventListener("click", openDrinkCatalogEditor);
 document.querySelector("#closeDrinkCatalog").addEventListener("click", closeDrinkCatalogEditor);
 document.querySelector("#openDrinksPicker").addEventListener("click", openDrinksPicker);
@@ -4336,16 +4538,23 @@ if (hasFirebaseConfig) {
 				const key = slotKey(slot);
 				if (!tables[key]) tables[key] = {};
 			});
-			if (!viewGroups.length) viewGroups = autoViewGroups(timeSlots);
+			if (!hasSavedViewGroups) viewGroups = autoViewGroups(timeSlots);
 			renderTimeSlotTabs();
 			renderTables();
+			if (!settingsModal.classList.contains("hidden")) renderSettingsViewGroups();
 		});
 
 		onValue(ref(window.database, "settings/viewGroups"), (snapshot) => {
-			viewGroups = snapshot.val() || autoViewGroups(timeSlots);
-			if (!selectedSlotKey && viewGroups[0]) selectedSlotKey = viewGroups[0].key;
+			const savedViewGroups = snapshot.val();
+			hasSavedViewGroups = snapshot.exists();
+			viewGroups = Array.isArray(savedViewGroups) ? savedViewGroups : autoViewGroups(timeSlots);
+			if (!viewGroups.some((group) => group.key === selectedSlotKey)) selectedSlotKey = viewGroups[0]?.key || "";
 			renderTimeSlotTabs();
 			renderTables();
+			renderKitchen();
+			renderBar();
+			renderRunner();
+			if (!settingsModal.classList.contains("hidden")) renderSettingsViewGroups();
 		});
 
 		onValue(ref(window.database, "settings/rooms"), (snapshot) => {

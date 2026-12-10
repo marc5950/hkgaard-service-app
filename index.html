@@ -411,6 +411,7 @@
 				<div class="space-y-3 p-4 sm:p-5">
 					<nav id="settingsTabs" class="flex gap-1 overflow-x-auto border-b border-slate-200 pb-2" aria-label="Vælg opsætningssektion">
 						<button data-settings-tab="borde" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🪑 Borde &amp; lokaler</button>
+						<button data-settings-tab="tider" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🕒 Tider</button>
 						<button data-settings-tab="pax" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">📊 Bordstørrelser</button>
 						<button data-settings-tab="drikkekort" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🍷 Drikkekort</button>
 						<button data-settings-tab="selskaber" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🎉 Selskaber</button>
@@ -429,6 +430,18 @@
 							class="inline-flex rounded-lg border-2 border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
 							+ Tilføj lokale
 						</button>
+						</div>
+					</div>
+					<div id="settingsTabTider" class="hidden space-y-3">
+						<div>
+							<h3 class="text-sm font-bold text-slate-800">Tider / hold</h3>
+							<p class="mt-1 text-xs text-slate-500">Definér de faner der vises øverst i bordoversigten. Hver fane dækker et tidsinterval — alle borde med en bookingtid i intervallet vises på fanen.</p>
+						</div>
+						<div id="settingsViewGroupWarnings" class="hidden space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" role="status"></div>
+						<div id="settingsViewGroups" class="max-h-80 space-y-2 overflow-y-auto pr-1"></div>
+						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+							<button id="addViewGroup" type="button" class="rounded-lg border-2 border-dashed border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50">+ Tilføj tidsinterval</button>
+							<button id="autoCreateViewGroups" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50">Auto-opret fra tidspunkter</button>
 						</div>
 					</div>
 					<div id="settingsTabPax" class="hidden space-y-3">
@@ -872,10 +885,9 @@
 					<pre
 						class="max-w-full overflow-x-auto text-wrap break-all whitespace-pre-wrap rounded-lg bg-slate-100 p-3 font-mono text-xs text-slate-700"
 						id="importPrompt">
-Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Udled tidspunkter og eventuelle visningsgrupper fra PDF'en; brug ikke faste Dining Week-tider eller bordnumre.
+Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Importen skal kun indeholde tidspunkter og bookinger. Faner og tidsintervaller sættes efterfølgende i Opsætning → Tider.
 
 - timeSlots skal indeholde alle bookingtidspunkter som "HH:MM".
-- viewGroups er valgfrit. Brug fromTime/toTime til tidsintervaller (fromTime er inklusiv, toTime eksklusiv). Hvis der ikke er en naturlig opdeling, kan viewGroups udelades.
 - bookings grupperer reservationerne efter tidspunkt. table er kun med, hvis bordnummeret faktisk fremgår af PDF'en; udelad feltet, hvis der ikke er et bordnummer.
 - room er valgfrit og skal kun udfyldes, hvis lokalet fremgår af PDF'en.
 - Medtag name, phone, pax, pescetar, vinmenu, drikmenu, gt og note, når oplysningerne findes. Brug 0 for manglende antal i felterne pescetar, vinmenu, drikmenu og gt; brug "" for manglende tekst.
@@ -883,10 +895,6 @@ Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Udle
 
 {
   "timeSlots": ["11:45", "12:30", "17:30", "19:45"],
-  "viewGroups": [
-    { "key": "formiddag", "label": "Formiddag", "fromTime": "11:00", "toTime": "17:00" },
-    { "key": "aften", "label": "Aften", "fromTime": "17:00", "toTime": "23:59" }
-  ],
   "bookings": {
     "11:45": [
       { "table": "101", "name": "Familien Hansen", "pax": 4, "room": "Cafe" },
@@ -898,16 +906,24 @@ Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Udle
   }
 }</pre
 					>
-					<p class="text-sm font-bold text-emerald-700">
-						Importen erstatter de aktuelle reservationer og bordnumre/lokaler. Tidspunkter og faner oprettes ud fra JSON; reservationer uden bordnummer
-						importeres stadig og vises som "Mangler bord nr".
-					</p>
+					<p class="text-sm font-bold text-emerald-700">Importer reservationer. Tider oprettes automatisk — faner og tidsintervaller sættes i Opsætning → Tider.</p>
 					<textarea
 						id="importJson"
 						rows="10"
 						spellcheck="false"
 						class="w-full resize-y rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs outline-none transition focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
-						placeholder='{"timeSlots":["11:45","12:30","17:30","19:45"],"viewGroups":[{"key":"formiddag","label":"Formiddag","fromTime":"11:00","toTime":"17:00"},{"key":"aften","label":"Aften","fromTime":"17:00","toTime":"23:59"}],"bookings":{"11:45":[{"table":"101","name":"Familien Hansen","pax":4,"room":"Cafe"},{"name":"Walk-in plads","pax":2}],"17:30":[{"table":"A1","name":"Julefrokost","pax":8,"room":"Festsal"}]}}'></textarea>
+						placeholder='{
+  "timeSlots": ["11:45", "12:30", "17:30", "19:45"],
+  "bookings": {
+    "11:45": [
+      { "table": "101", "name": "Familien Hansen", "pax": 4, "room": "Cafe" },
+      { "name": "Walk-in plads", "pax": 2 }
+    ],
+    "17:30": [
+      { "table": "A1", "name": "Julefrokost", "pax": 8, "room": "Festsal" }
+    ]
+  }
+}'></textarea>
 					<div class="grid grid-cols-2 gap-2">
 						<button
 							id="closeImportBottom"
