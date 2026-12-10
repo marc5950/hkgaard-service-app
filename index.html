@@ -264,12 +264,6 @@
 									maxlength="4"
 									class="hidden mt-1 w-20 rounded-lg border border-white/30 bg-white/10 px-2 py-1 text-2xl font-bold text-white outline-none focus:border-white/60 focus:ring-2 focus:ring-white/30"
 									aria-label="Bordskilt-nummer" />
-								<span class="mt-1 text-white/40" aria-hidden="true">·</span>
-								<select
-									id="tableRoomSelect"
-									class="mt-1 cursor-pointer rounded-lg border border-white/30 bg-white/10 px-2.5 py-1 text-sm font-bold text-white outline-none hover:bg-white/20 focus:border-white/60 focus:ring-2 focus:ring-white/30"
-									aria-label="Skift lokale"
-									title="Skift lokale"></select>
 							</div>
 							<p id="modalStatus" class="mt-1 text-xs font-bold uppercase tracking-[.18em] text-white/70">Ledigt</p>
 						</div>
@@ -425,11 +419,11 @@
 				</div>
 				<div class="space-y-3 p-4 sm:p-5">
 					<nav id="settingsTabs" class="flex gap-1 overflow-x-auto border-b border-slate-200 pb-2" aria-label="Vælg opsætningssektion">
-						<button data-settings-tab="bordskilte" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🏷️ Bordskilte og lokaler</button>
+						<button data-settings-tab="lokaler" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🏠 Lokaler</button>
 						<button data-settings-tab="drikkekort" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🍷 Drikkekort</button>
 						<button data-settings-tab="selskaber" class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold">🎉 Selskaber</button>
 					</nav>
-					<div id="settingsTabBordskilte" class="space-y-3">
+					<div id="settingsTabLokaler" class="space-y-3">
 						<p class="text-sm text-slate-500">Navngiv lokalerne og deres farve. Borde kommer fra den daglige import.</p>
 						<div id="roomSettingsRows" class="space-y-1.5"></div>
 						<button
@@ -437,23 +431,11 @@
 							class="inline-flex rounded-lg border-2 border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
 							+ Tilføj lokale
 						</button>
-						<div class="border-t border-slate-200 pt-3">
-							<div class="mb-1 flex items-center justify-between gap-2">
-								<p class="text-sm font-bold text-slate-700">Bordskilte og lokaler</p>
-								<button
-									id="resetTableRooms"
-									class="shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-50">
-									Nulstil fordeling og numre
-								</button>
-							</div>
-							<p class="mb-2 text-xs text-slate-500">
-								Bordnumre hentes fra alle importerede hold, med største antal pax i dag som hjælp. Angiv evt. det nummer, der reelt står på
-								bordskiltet (fx 1, 2, 3...) – lad feltet stå tomt for at bruge booking-nummeret. Bordkortene sorteres efter dette nummer, laveste
-								først. Gælder alle dage.
-							</p>
-							<div id="tablePaxSummary" class="mb-2 flex flex-wrap gap-1"></div>
-							<div id="tableRoomRows" class="grid max-h-64 grid-cols-1 gap-1 overflow-y-auto pr-1"></div>
-						</div>
+						<button
+							id="saveSettings"
+							class="mt-2 w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-bold text-white hover:bg-slate-700">
+							Gem lokaler
+						</button>
 					</div>
 					<div id="settingsTabDrikkekort" class="hidden space-y-3">
 						<div class="flex items-center justify-between gap-2">
@@ -481,9 +463,8 @@
 						</button>
 						<div id="settingsRoomReservationsList" class="space-y-2"></div>
 					</div>
-					<div class="grid grid-cols-2 gap-2 pt-2">
-						<button id="saveSettings" class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-bold text-white hover:bg-slate-700">Gem opsætning</button
-						><button
+					<div class="grid grid-cols-1 gap-2 pt-2">
+						<button
 							id="resetAllTables"
 							class="rounded-lg border-2 border-rose-200 bg-rose-50 px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-100">
 							Nulstil status (alle borde)
@@ -891,20 +872,40 @@
 					<pre
 						class="max-w-full overflow-x-auto text-wrap break-all whitespace-pre-wrap rounded-lg bg-slate-100 p-3 font-mono text-xs text-slate-700"
 						id="importPrompt">
-Konverter den vedhæftede PDF med reservationer til dette JSON-format. Hver reservation skal indeholde time, table og pax.
+Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Udled tidspunkter og eventuelle visningsgrupper fra PDF'en; brug ikke faste Dining Week-tider eller bordnumre.
 
-[{"time":"17:30","table":126,"name":"Henrik Oluf Pedersen","phone":"+4540425450","pax":8,"pescetar":2,"vinmenu":6,"drikmenu":0,"gt":0,"note":""}]</pre
+- timeSlots skal indeholde alle bookingtidspunkter som "HH:MM".
+- viewGroups er valgfrit. Hvis PDF'en opdeler tiderne i seatings/hold, angiv grupper med en unik key, en læsbar label og slots som HHMM uden kolon. Hvis der ikke er en naturlig opdeling, kan viewGroups udelades.
+- bookings grupperer reservationerne efter tidspunkt. table er kun med, hvis bordnummeret faktisk fremgår af PDF'en; udelad feltet, hvis der ikke er et bordnummer.
+- room er valgfrit og skal kun udfyldes, hvis lokalet fremgår af PDF'en.
+- Medtag name, phone, pax, pescetar, vinmenu, drikmenu, gt og note, når oplysningerne findes. Brug 0 for manglende antal i felterne pescetar, vinmenu, drikmenu og gt; brug "" for manglende tekst.
+- Returnér kun gyldig JSON uden markdown eller forklarende tekst.
+
+{
+  "timeSlots": ["17:00", "18:30", "20:00"],
+  "viewGroups": [
+    { "key": "seating1", "label": "1. seating", "slots": ["1700"] },
+    { "key": "seating2", "label": "2. seating", "slots": ["1830", "2000"] }
+  ],
+  "bookings": {
+    "17:00": [
+      { "table": "5", "name": "Henrik Oluf Pedersen", "phone": "+4540425450", "pax": 8, "room": "Cafe", "pescetar": 2, "vinmenu": 6, "drikmenu": 0, "gt": 0, "note": "" },
+      { "name": "Jane Hansen", "pax": 2, "pescetar": 0, "vinmenu": 0, "drikmenu": 0, "gt": 0, "note": "" }
+    ],
+    "18:30": []
+  }
+}</pre
 					>
 					<p class="text-sm font-bold text-emerald-700">
-						Kun de tidspunkter, der står i den indsatte JSON, bliver opdateret – øvrige tidspunkter og deres borde røres ikke. Findes et bordnummer
-						allerede for det tidspunkt, opdateres navn/pax/menuvalg (status og timere bevares); ellers oprettes bordet som nyt.
+						Importen erstatter de aktuelle reservationer og bordnumre/lokaler. Tidspunkter og faner oprettes ud fra JSON; reservationer uden bordnummer
+						importeres stadig og vises som "Mangler bord nr".
 					</p>
 					<textarea
 						id="importJson"
 						rows="10"
 						spellcheck="false"
 						class="w-full resize-y rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs outline-none transition focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
-						placeholder='[{"time":"17:30","table":126,"name":"Henrik Oluf Pedersen","phone":"+4540425450","pax":8,"pescetar":2,"vinmenu":6,"drikmenu":0,"gt":0,"note":""}]'></textarea>
+						placeholder='{"timeSlots":["17:00"],"bookings":{"17:00":[{"table":"5","name":"Henrik","pax":4,"room":"Cafe"}]}}'></textarea>
 					<div class="grid grid-cols-2 gap-2">
 						<button
 							id="closeImportBottom"
