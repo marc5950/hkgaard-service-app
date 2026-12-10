@@ -45,7 +45,6 @@ function autoViewGroups(slots) {
 	return (slots || []).map((label) => ({ key: slotKey(label), label: String(label), slots: [slotKey(label)] }));
 }
 
-
 const statuses = {
 	empty: { label: "Ikke ankommet", card: "border-slate-300 bg-slate-200", badge: "bg-slate-200 text-slate-700", dot: "bg-slate-400" },
 	arrived: { label: "Ankommet", card: "border-rose-200 bg-rose-50", badge: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
@@ -371,12 +370,12 @@ function getRoomName(tableId) {
 
 function getDisplayNumber(tableId) {
 	const num = tableNumbers[String(tableId)];
-	return num && String(num).length ? String(num) : "Mangler bord nr";
+	return num && String(num).length ? String(num) : "Intet bordnr.";
 }
 
 function formatTableLabel(tableId) {
 	const display = getDisplayNumber(tableId);
-	return display === "Mangler bord nr" ? display : `Bord ${display}`;
+	return display === "Intet bordnr." ? display : `Bord ${display}`;
 }
 
 /* ----------------------------------------------------------------------------
@@ -498,7 +497,7 @@ function renderReservationRow(entry, isFinished = false) {
 	}">
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-bold text-slate-800">${escapeHtml(entry.name)}</p>
-						<p class="truncate text-xs text-slate-500">${escapeHtml(entry.slotLabel)} · ${escapeHtml(entry.roomName || "Intet lokale")} · ${escapeHtml(entry.displayNumber === "Mangler bord nr" ? entry.displayNumber : `Bord ${entry.displayNumber}`)} · ${toQuantity(entry.guests)} pax</p>
+						<p class="truncate text-xs text-slate-500">${escapeHtml(entry.slotLabel)} · ${escapeHtml(entry.roomName || "Intet lokale")} · ${escapeHtml(entry.displayNumber === "Intet bordnr." ? entry.displayNumber : `Bord ${entry.displayNumber}`)} · ${toQuantity(entry.guests)} pax</p>
 					</div>
 					<div class="flex shrink-0 items-center gap-1.5">
 						${action}
@@ -676,28 +675,30 @@ function slotHasPendingBarOrders(key) {
 function renderTimeSlotTabs() {
 	const currentKey = getCurrentSlotKey();
 
-	timeSlotTabs.innerHTML = viewGroups.map((group) => {
-		const key = group.key;
-		const slots = getSlotsForView(key);
-		const count = slots.reduce((sum, slotK) => sum + Object.keys(tables[slotK] || {}).length, 0);
-		const isActive = key === selectedSlotKey;
-		const isCurrent = slots.includes(currentKey);
-		const needsAttention = !isActive && slots.some((s) => slotHasPendingOrders(s) || slotHasPendingRunnerOrders(s) || slotHasPendingBarOrders(s));
+	timeSlotTabs.innerHTML = viewGroups
+		.map((group) => {
+			const key = group.key;
+			const slots = getSlotsForView(key);
+			const count = slots.reduce((sum, slotK) => sum + Object.keys(tables[slotK] || {}).length, 0);
+			const isActive = key === selectedSlotKey;
+			const isCurrent = slots.includes(currentKey);
+			const needsAttention = !isActive && slots.some((s) => slotHasPendingOrders(s) || slotHasPendingRunnerOrders(s) || slotHasPendingBarOrders(s));
 
-		const colorClasses = isActive
-			? "bg-slate-900 text-white hover:bg-slate-700 active:bg-slate-950"
-			: "bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100";
-		const ringClasses = isCurrent ? "ring-2 ring-offset-1 ring-emerald-500" : isActive ? "" : "ring-1 ring-slate-200";
-		const nowBadge = isCurrent
-			? `<span class="rounded-full ml-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-					isActive
-						? "bg-emerald-400 text-emerald-950 group-hover:bg-emerald-300 group-active:bg-emerald-200"
-						: "bg-emerald-100 text-emerald-700 group-hover:bg-emerald-100 group-active:bg-emerald-200"
-				}">Nu</span>`
-			: "";
+			const colorClasses = isActive
+				? "bg-slate-900 text-white hover:bg-slate-700 active:bg-slate-950"
+				: "bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100";
+			const ringClasses = isCurrent ? "ring-2 ring-offset-1 ring-emerald-500" : isActive ? "" : "ring-1 ring-slate-200";
+			const nowBadge = isCurrent
+				? `<span class="rounded-full ml-1 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+						isActive
+							? "bg-emerald-400 text-emerald-950 group-hover:bg-emerald-300 group-active:bg-emerald-200"
+							: "bg-emerald-100 text-emerald-700 group-hover:bg-emerald-100 group-active:bg-emerald-200"
+					}">Nu</span>`
+				: "";
 
-		return `<button data-slot="${escapeHtml(key)}" class="group flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 text-sm font-bold transition ${colorClasses} ${ringClasses} ${needsAttention ? "time-slot-tab-alert" : ""}"><span>${escapeHtml(getViewLabel(key))}${nowBadge}${count ? ` · ${count} borde` : ""}</span></button>`;
-	}).join("");
+			return `<button data-slot="${escapeHtml(key)}" class="group flex flex-col items-center gap-1 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 text-sm font-bold transition ${colorClasses} ${ringClasses} ${needsAttention ? "time-slot-tab-alert" : ""}"><span>${escapeHtml(getViewLabel(key))}${nowBadge}${count ? ` · ${count} borde` : ""}</span></button>`;
+		})
+		.join("");
 	timeSlotTabs.querySelectorAll("[data-slot]").forEach((button) =>
 		button.addEventListener("click", () => {
 			if (button.dataset.slot === selectedSlotKey) return;
@@ -744,7 +745,7 @@ function computeRoomGroups() {
 		grouped.set(roomName, group);
 		return group;
 	};
-	entries.forEach((entry) => addRoom(tableRooms[String(entry.tableId)] || "Borde").entries.push(entry));
+	entries.forEach((entry) => addRoom(tableRooms[String(entry.tableId)] || "Ikke tildelt").entries.push(entry));
 	const slotLabel = selectedSlotLabel();
 	settingsRooms.forEach((room) => {
 		if (hasReservationForRoomAndSlot(room.name, slotLabel)) addRoom(room.name);
@@ -758,8 +759,8 @@ function computeRoomGroups() {
 	const roomOrder = new Map(settingsRooms.map((room, index) => [room.name, index]));
 	return Array.from(grouped.values()).sort((a, b) => {
 		if (a.name === b.name) return 0;
-		if (a.name === "Borde") return 1;
-		if (b.name === "Borde") return -1;
+		if (a.name === "Ikke tildelt") return 1;
+		if (b.name === "Ikke tildelt") return -1;
 		const orderA = roomOrder.get(a.name);
 		const orderB = roomOrder.get(b.name);
 		if (orderA !== undefined || orderB !== undefined) return (orderA ?? Infinity) - (orderB ?? Infinity);
@@ -846,15 +847,16 @@ function renderSettingsTableRows() {
 		return;
 	}
 
-	settingsTableRows.innerHTML = ids.map((tableId) => {
-		const hints = getTableSlotHints(tableId)
-			.map(({ slot, pax }) => `<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">${escapeHtml(slot)} · ${pax}p</span>`)
-			.join("");
-		const options = Array.from(new Set([
-			...settingsRooms.map((room) => room.name),
-			...Object.values(tableRooms),
-		].filter(Boolean)));
-		return `<div class="rounded-lg border border-slate-200 px-2 py-1.5">
+	settingsTableRows.innerHTML = ids
+		.map((tableId) => {
+			const hints = getTableSlotHints(tableId)
+				.map(
+					({ slot, pax }) =>
+						`<span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">${escapeHtml(slot)} · ${pax}p</span>`,
+				)
+				.join("");
+			const options = Array.from(new Set([...settingsRooms.map((room) => room.name), ...Object.values(tableRooms)].filter(Boolean)));
+			return `<div class="rounded-lg border border-slate-200 px-2 py-1.5">
 			<div class="flex items-center gap-1.5">
 				<input data-table-number="${escapeHtml(tableId)}" type="text" value="${escapeHtml(tableNumbers[tableId] || "")}" placeholder="${escapeHtml(tableId)}" aria-label="Bordnummer for ${escapeHtml(tableId)}" class="w-20 min-w-0 rounded-lg border border-slate-300 px-2 py-1 text-xs outline-none focus:border-rose-500" />
 				<select data-table-room="${escapeHtml(tableId)}" aria-label="Lokale for bord ${escapeHtml(tableId)}" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
@@ -865,7 +867,8 @@ function renderSettingsTableRows() {
 			</div>
 			${hints ? `<div class="mt-1 flex flex-wrap gap-1">${hints}</div>` : ""}
 		</div>`;
-	}).join("");
+		})
+		.join("");
 
 	settingsTableRows.querySelectorAll("[data-table-number]").forEach((input) => {
 		input.addEventListener("change", async () => {
@@ -956,9 +959,15 @@ function renderTablePaxSummary() {
 		paxCounts[pax] = (paxCounts[pax] || 0) + 1;
 		if (getTableSlotHints(tableId).length) bookedCounts[pax] = (bookedCounts[pax] || 0) + 1;
 	});
-	tablePaxSummary.innerHTML = Object.keys(paxCounts).map(Number).sort((a, b) => a - b)
-		.map((pax) => `<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">${pax} pax: ${paxCounts[pax]} borde (${bookedCounts[pax] || 0} booket i dag)</span>`)
-		.join("") || `<p class="text-sm text-slate-400">Ingen bordstørrelser at vise.</p>`;
+	tablePaxSummary.innerHTML =
+		Object.keys(paxCounts)
+			.map(Number)
+			.sort((a, b) => a - b)
+			.map(
+				(pax) =>
+					`<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">${pax} pax: ${paxCounts[pax]} borde (${bookedCounts[pax] || 0} booket i dag)</span>`,
+			)
+			.join("") || `<p class="text-sm text-slate-400">Ingen bordstørrelser at vise.</p>`;
 }
 
 async function persistSettingsRooms() {
@@ -984,114 +993,134 @@ function readRoomSettingsInputs() {
 
 function renderSettingsRows() {
 	if (!settingsRooms.length) {
-		settingsRooms = Array.from(new Set(Object.values(tableRooms).map((name) => String(name).trim()).filter(Boolean))).map((name, index) => ({
+		settingsRooms = Array.from(
+			new Set(
+				Object.values(tableRooms)
+					.map((name) => String(name).trim())
+					.filter(Boolean),
+			),
+		).map((name, index) => ({
 			id: `room-${index + 1}`,
 			name,
 			...roomColors.slate,
 		}));
 	}
 
-	settingsRows.innerHTML = settingsRooms.map((room, index) => {
-		const selectedColor = Object.entries(roomColors).find(([, color]) => color.nav === room.nav)?.[0] || "slate";
-		return `<div class="flex items-center gap-1">
+	settingsRows.innerHTML = settingsRooms
+		.map((room, index) => {
+			const selectedColor = Object.entries(roomColors).find(([, color]) => color.nav === room.nav)?.[0] || "slate";
+			return `<div class="flex items-center gap-1">
 			<button type="button" data-move-room="${index}:up" ${index === 0 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 text-xs disabled:opacity-30" aria-label="Flyt lokale op">▲</button>
 			<button type="button" data-move-room="${index}:down" ${index === settingsRooms.length - 1 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 text-xs disabled:opacity-30" aria-label="Flyt lokale ned">▼</button>
 			<input data-room-name="${index}" value="${escapeHtml(room.name)}" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-semibold" aria-label="Lokalnavn" />
 			<select data-room-color="${index}" class="w-20 rounded-lg border border-slate-300 bg-white px-1 py-1.5 text-xs" aria-label="Lokale farve">
-				${Object.entries(roomColors).map(([key, color]) => `<option value="${key}" ${key === selectedColor ? "selected" : ""}>${color.label}</option>`).join("")}
+				${Object.entries(roomColors)
+					.map(([key, color]) => `<option value="${key}" ${key === selectedColor ? "selected" : ""}>${color.label}</option>`)
+					.join("")}
 			</select>
 			<button data-remove-room="${index}" class="rounded-lg p-1 text-base font-bold text-slate-400 hover:bg-rose-50 hover:text-rose-700" aria-label="Fjern lokale">&times;</button>
 		</div>`;
-	}).join("");
+		})
+		.join("");
 
-	settingsRows.querySelectorAll("[data-room-name]").forEach((input) => input.addEventListener("change", async () => {
-		const index = Number(input.dataset.roomName);
-		const oldName = settingsRooms[index]?.name || "";
-		const newName = input.value.trim();
-		if (!newName || oldName === newName) return;
-		settingsRooms[index] = { ...settingsRooms[index], name: newName };
-		const changes = { "settings/rooms": settingsRooms };
-		Object.entries(tableRooms).forEach(([id, name]) => {
-			if (name === oldName) {
-				tableRooms[id] = newName;
-				changes[`settings/tableRooms/${id}`] = newName;
+	settingsRows.querySelectorAll("[data-room-name]").forEach((input) =>
+		input.addEventListener("change", async () => {
+			const index = Number(input.dataset.roomName);
+			const oldName = settingsRooms[index]?.name || "";
+			const newName = input.value.trim();
+			if (!newName || oldName === newName) return;
+			settingsRooms[index] = { ...settingsRooms[index], name: newName };
+			const changes = { "settings/rooms": settingsRooms };
+			Object.entries(tableRooms).forEach(([id, name]) => {
+				if (name === oldName) {
+					tableRooms[id] = newName;
+					changes[`settings/tableRooms/${id}`] = newName;
+				}
+			});
+			Object.entries(roomReservations).forEach(([id, reservation]) => {
+				if (reservation.roomName === oldName) {
+					roomReservations[id] = { ...reservation, roomName: newName };
+					changes[`roomReservations/${id}/roomName`] = newName;
+				}
+			});
+			try {
+				if (window.database) await update(ref(window.database), changes);
+				renderSettingsRows();
+				renderSettingsTableRows();
+				renderRoomReservationsList();
+				renderTables();
+				renderWalkInRoomOptions();
+				settingsMessage.textContent = "Lokalnavn og tilknyttede reservationer opdateret";
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke omdøbe lokalet.";
 			}
-		});
-		Object.entries(roomReservations).forEach(([id, reservation]) => {
-			if (reservation.roomName === oldName) {
-				roomReservations[id] = { ...reservation, roomName: newName };
-				changes[`roomReservations/${id}/roomName`] = newName;
+		}),
+	);
+	settingsRows.querySelectorAll("[data-room-color]").forEach((select) =>
+		select.addEventListener("change", async () => {
+			const index = Number(select.dataset.roomColor);
+			settingsRooms[index] = { ...settingsRooms[index], ...roomColors[select.value] };
+			try {
+				await persistSettingsRooms();
+				renderSettingsRows();
+				settingsMessage.textContent = "Lokale-farve gemt";
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke gemme lokale-farven.";
 			}
-		});
-		try {
-			if (window.database) await update(ref(window.database), changes);
-			renderSettingsRows();
-			renderSettingsTableRows();
-			renderRoomReservationsList();
-			renderTables();
-			renderWalkInRoomOptions();
-			settingsMessage.textContent = "Lokalnavn og tilknyttede reservationer opdateret";
-		} catch (error) {
-			console.error(error);
-			settingsMessage.textContent = "Kunne ikke omdøbe lokalet.";
-		}
-	}));
-	settingsRows.querySelectorAll("[data-room-color]").forEach((select) => select.addEventListener("change", async () => {
-		const index = Number(select.dataset.roomColor);
-		settingsRooms[index] = { ...settingsRooms[index], ...roomColors[select.value] };
-		try {
-			await persistSettingsRooms();
-			renderSettingsRows();
-			settingsMessage.textContent = "Lokale-farve gemt";
-		} catch (error) {
-			console.error(error);
-			settingsMessage.textContent = "Kunne ikke gemme lokale-farven.";
-		}
-	}));
-	settingsRows.querySelectorAll("[data-move-room]").forEach((button) => button.addEventListener("click", async () => {
-		readRoomSettingsInputs();
-		const [indexText, direction] = button.dataset.moveRoom.split(":");
-		const index = Number(indexText);
-		const target = index + (direction === "up" ? -1 : 1);
-		if (target < 0 || target >= settingsRooms.length) return;
-		[settingsRooms[index], settingsRooms[target]] = [settingsRooms[target], settingsRooms[index]];
-		try {
-			await persistSettingsRooms();
-			renderSettingsRows();
-		} catch (error) {
-			console.error(error);
-			settingsMessage.textContent = "Kunne ikke ændre rækkefølgen.";
-		}
-	}));
-	settingsRows.querySelectorAll("[data-remove-room]").forEach((button) => button.addEventListener("click", async () => {
-		readRoomSettingsInputs();
-		const index = Number(button.dataset.removeRoom);
-		const room = settingsRooms[index];
-		if (!room) return;
-		const hasReservations = Object.values(roomReservations).some((reservation) => reservation.roomName === room.name);
-		const warning = hasReservations ? " Selskaber knyttet til lokalet beholder navnet, men vil ikke længere være knyttet til et eksisterende lokale." : "";
-		if (!confirm(`Slet lokalet "${room.name}"? Bordene bliver ikke tildelt et lokale.${warning}`)) return;
-		const changes = {};
-		Object.entries(tableRooms).forEach(([id, name]) => {
-			if (name === room.name) {
-				delete tableRooms[id];
-				changes[`settings/tableRooms/${id}`] = null;
+		}),
+	);
+	settingsRows.querySelectorAll("[data-move-room]").forEach((button) =>
+		button.addEventListener("click", async () => {
+			readRoomSettingsInputs();
+			const [indexText, direction] = button.dataset.moveRoom.split(":");
+			const index = Number(indexText);
+			const target = index + (direction === "up" ? -1 : 1);
+			if (target < 0 || target >= settingsRooms.length) return;
+			[settingsRooms[index], settingsRooms[target]] = [settingsRooms[target], settingsRooms[index]];
+			try {
+				await persistSettingsRooms();
+				renderSettingsRows();
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke ændre rækkefølgen.";
 			}
-		});
-		settingsRooms.splice(index, 1);
-		changes["settings/rooms"] = settingsRooms;
-		try {
-			if (window.database) await update(ref(window.database), changes);
-			renderSettingsRows();
-			renderSettingsTableRows();
-			renderTables();
-			renderWalkInRoomOptions();
-			settingsMessage.textContent = "Lokale slettet; tilknyttede borde er ikke tildelt";
-		} catch (error) {
-			console.error(error);
-			settingsMessage.textContent = "Kunne ikke slette lokalet.";
-		}
-	}));
+		}),
+	);
+	settingsRows.querySelectorAll("[data-remove-room]").forEach((button) =>
+		button.addEventListener("click", async () => {
+			readRoomSettingsInputs();
+			const index = Number(button.dataset.removeRoom);
+			const room = settingsRooms[index];
+			if (!room) return;
+			const hasReservations = Object.values(roomReservations).some((reservation) => reservation.roomName === room.name);
+			const warning = hasReservations
+				? " Selskaber knyttet til lokalet beholder navnet, men vil ikke længere være knyttet til et eksisterende lokale."
+				: "";
+			if (!confirm(`Slet lokalet "${room.name}"? Bordene bliver ikke tildelt et lokale.${warning}`)) return;
+			const changes = {};
+			Object.entries(tableRooms).forEach(([id, name]) => {
+				if (name === room.name) {
+					delete tableRooms[id];
+					changes[`settings/tableRooms/${id}`] = null;
+				}
+			});
+			settingsRooms.splice(index, 1);
+			changes["settings/rooms"] = settingsRooms;
+			try {
+				if (window.database) await update(ref(window.database), changes);
+				renderSettingsRows();
+				renderSettingsTableRows();
+				renderTables();
+				renderWalkInRoomOptions();
+				settingsMessage.textContent = "Lokale slettet; tilknyttede borde er ikke tildelt";
+			} catch (error) {
+				console.error(error);
+				settingsMessage.textContent = "Kunne ikke slette lokalet.";
+			}
+		}),
+	);
 }
 
 function renderSettings() {
@@ -1105,10 +1134,12 @@ function getViewGroupSlots(group, slots = timeSlots) {
 	if (group?.fromTime && group?.toTime) {
 		const fromMinutes = timeToMinutes(group.fromTime);
 		const toMinutes = timeToMinutes(group.toTime);
-		return slots.filter((slot) => {
-			const minutes = timeToMinutes(slot);
-			return minutes >= fromMinutes && minutes < toMinutes;
-		}).map(slotKey);
+		return slots
+			.filter((slot) => {
+				const minutes = timeToMinutes(slot);
+				return minutes >= fromMinutes && minutes < toMinutes;
+			})
+			.map(slotKey);
 	}
 	return group?.slots?.length ? group.slots.map(slotKey) : [];
 }
@@ -1132,13 +1163,13 @@ function renderSettingsViewGroups() {
 	const warnings = document.querySelector("#settingsViewGroupWarnings");
 	if (!rows || !warnings) return;
 
-	rows.innerHTML = viewGroups.map((group, index) => {
-		const coveredSlots = getViewGroupSlots(group);
-		const editorRange = getViewGroupEditorRange(group);
-		const preview = coveredSlots.length
-			? coveredSlots.map((slot) => escapeHtml(getSlotLabel(slot))).join(", ")
-			: "ingen tidspunkter";
-		return `<div class="rounded-lg border border-slate-200 p-2">
+	rows.innerHTML =
+		viewGroups
+			.map((group, index) => {
+				const coveredSlots = getViewGroupSlots(group);
+				const editorRange = getViewGroupEditorRange(group);
+				const preview = coveredSlots.length ? coveredSlots.map((slot) => escapeHtml(getSlotLabel(slot))).join(", ") : "ingen tidspunkter";
+				return `<div class="rounded-lg border border-slate-200 p-2">
 			<div class="flex items-center gap-1.5">
 				<button type="button" data-move-view-group="${index}:up" ${index === 0 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 py-1 text-xs disabled:opacity-30" aria-label="Flyt fane op">▲</button>
 				<button type="button" data-move-view-group="${index}:down" ${index === viewGroups.length - 1 ? "disabled" : ""} class="rounded bg-slate-100 px-1.5 py-1 text-xs disabled:opacity-30" aria-label="Flyt fane ned">▼</button>
@@ -1155,7 +1186,8 @@ function renderSettingsViewGroups() {
 			</div>
 			<p class="mt-1.5 text-[11px] text-slate-500">Dækker: ${preview}</p>
 		</div>`;
-	}).join("") || `<p class="text-sm text-slate-400">Ingen faner endnu. Tilføj et tidsinterval eller auto-opret fra tidspunkter.</p>`;
+			})
+			.join("") || `<p class="text-sm text-slate-400">Ingen faner endnu. Tilføj et tidsinterval eller auto-opret fra tidspunkter.</p>`;
 
 	const coverage = new Map(timeSlots.map((slot) => [slotKey(slot), []]));
 	const emptyGroups = [];
@@ -1176,9 +1208,7 @@ function renderSettingsViewGroups() {
 	if (overlapping.length) {
 		messages.push(`${overlapping.map(([slot]) => escapeHtml(getSlotLabel(slot))).join(", ")} vises på flere faner (OK, men dobbelt-tjek)`);
 	}
-	warnings.innerHTML = messages.length
-		? messages.map((message) => `<p>${message}</p>`).join("")
-		: "";
+	warnings.innerHTML = messages.length ? messages.map((message) => `<p>${message}</p>`).join("") : "";
 	warnings.classList.toggle("hidden", !messages.length);
 
 	rows.querySelectorAll("[data-view-group-label], [data-view-group-from], [data-view-group-to]").forEach((input) => {
@@ -1195,7 +1225,11 @@ function renderSettingsViewGroups() {
 			const editedGroup = nextGroups[index];
 			if (field !== "label") {
 				const validTime = (time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
-				if (!validTime(editedGroup.fromTime) || !validTime(editedGroup.toTime) || timeToMinutes(editedGroup.fromTime) >= timeToMinutes(editedGroup.toTime)) {
+				if (
+					!validTime(editedGroup.fromTime) ||
+					!validTime(editedGroup.toTime) ||
+					timeToMinutes(editedGroup.fromTime) >= timeToMinutes(editedGroup.toTime)
+				) {
 					settingsMessage.classList.remove("text-emerald-700");
 					settingsMessage.classList.add("text-rose-700");
 					settingsMessage.textContent = "Indtast et gyldigt tidsinterval i 24-timers format (HH:MM), hvor Fra er før Til.";
@@ -1227,7 +1261,8 @@ function renderSettingsViewGroups() {
 			const uncoveredByDelete = groupSlots.filter((slot) => !otherSlots.has(slot));
 			const warnings = [];
 			if (viewGroups.length === 1) warnings.push("Dette er den eneste fane.");
-			if (uncoveredByDelete.length) warnings.push(`Disse tidspunkter bliver ikke længere vist på en fane: ${uncoveredByDelete.map(getSlotLabel).join(", ")}.`);
+			if (uncoveredByDelete.length)
+				warnings.push(`Disse tidspunkter bliver ikke længere vist på en fane: ${uncoveredByDelete.map(getSlotLabel).join(", ")}.`);
 			if (!confirm(`Slet fanen "${group.label || "Uden navn"}"?${warnings.length ? ` ${warnings.join(" ")}` : ""}`)) return;
 			void saveViewGroups(viewGroups.filter((_, groupIndex) => groupIndex !== index));
 		});
@@ -1269,12 +1304,15 @@ async function saveViewGroups(nextGroups) {
 
 function addViewGroup() {
 	const label = "Nyt hold";
-	const nextGroups = [...viewGroups, {
-		key: slotKey(`${label}${Date.now()}`),
-		label,
-		fromTime: "11:00",
-		toTime: "17:00",
-	}];
+	const nextGroups = [
+		...viewGroups,
+		{
+			key: slotKey(`${label}${Date.now()}`),
+			label,
+			fromTime: "11:00",
+			toTime: "17:00",
+		},
+	];
 	void saveViewGroups(nextGroups);
 }
 
@@ -1284,10 +1322,7 @@ function autoCreateViewGroups() {
 }
 
 function renderWalkInRoomOptions() {
-	const names = Array.from(new Set([
-		...settingsRooms.map((room) => room.name),
-		...Object.values(tableRooms),
-	].filter(Boolean)));
+	const names = Array.from(new Set([...settingsRooms.map((room) => room.name), ...Object.values(tableRooms)].filter(Boolean)));
 	walkInRoom.innerHTML = `<option value="">Ikke tildelt</option>${names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("")}`;
 }
 
@@ -1303,7 +1338,6 @@ async function addSettingsRoom() {
 	}
 }
 
-
 /* ----------------------------------------------------------------------------
 						   SELSKABER (LOKALERESERVATIONER)
 ---------------------------------------------------------------------------- */
@@ -1316,8 +1350,9 @@ function reservationOverlapsSlot(reservation, slotLabel) {
 
 function getReservationForRoomAndSlot(roomName, slotLabel) {
 	return (
-		Object.values(roomReservations).find((reservation) =>
-			reservation && (reservation.roomName ?? reservation.roomId ?? "") === roomName && reservationOverlapsSlot(reservation, slotLabel),
+		Object.values(roomReservations).find(
+			(reservation) =>
+				reservation && (reservation.roomName ?? reservation.roomId ?? "") === roomName && reservationOverlapsSlot(reservation, slotLabel),
 		) || null
 	);
 }
@@ -1405,11 +1440,15 @@ function openRoomReservationForm(id = null) {
 	const reservation = id ? roomReservations[id] : null;
 
 	roomReservationTitle.textContent = reservation ? "Rediger selskab" : "Tilføj selskab";
-	const roomNames = Array.from(new Set([
-		...settingsRooms.map((room) => String(room.name).trim()).filter(Boolean),
-		...Object.values(tableRooms).map((name) => String(name).trim()).filter(Boolean),
-		...(reservation?.roomName || reservation?.roomId ? [String(reservation.roomName ?? reservation.roomId)] : []),
-	]));
+	const roomNames = Array.from(
+		new Set([
+			...settingsRooms.map((room) => String(room.name).trim()).filter(Boolean),
+			...Object.values(tableRooms)
+				.map((name) => String(name).trim())
+				.filter(Boolean),
+			...(reservation?.roomName || reservation?.roomId ? [String(reservation.roomName ?? reservation.roomId)] : []),
+		]),
+	);
 	const selectedRoomName = reservation?.roomName ?? reservation?.roomId ?? "";
 	roomReservationRoom.innerHTML = `<option value="" ${selectedRoomName === "" ? "selected" : ""}>Intet lokale (hele restauranten)</option>${roomNames
 		.map((name) => `<option value="${escapeHtml(name)}" ${selectedRoomName === name ? "selected" : ""}>${escapeHtml(name)}</option>`)
@@ -1485,7 +1524,12 @@ async function saveRoomReservationForm() {
 async function deleteRoomReservation(id) {
 	const reservation = roomReservations[id];
 	if (!reservation) return;
-	if (!confirm(`Slet selskabet "${reservation.title}" (${getRoomNameById(reservation.roomName || reservation.roomId)} · ${formatDanishDate(reservation.date)})?`)) return;
+	if (
+		!confirm(
+			`Slet selskabet "${reservation.title}" (${getRoomNameById(reservation.roomName || reservation.roomId)} · ${formatDanishDate(reservation.date)})?`,
+		)
+	)
+		return;
 
 	const { [id]: removed, ...rest } = roomReservations;
 	roomReservations = rest;
@@ -1600,14 +1644,18 @@ function normalizeImportPayload(raw) {
 			if (time) (bookingSource[String(time)] ||= []).push(booking);
 		});
 	} else if (raw && typeof raw === "object") {
-		bookingSource = raw.bookings && typeof raw.bookings === "object" && !Array.isArray(raw.bookings)
-			? raw.bookings
-			: Object.fromEntries(Object.entries(raw).filter(([key, value]) => !["timeSlots", "viewGroups"].includes(key) && Array.isArray(value)));
+		bookingSource =
+			raw.bookings && typeof raw.bookings === "object" && !Array.isArray(raw.bookings)
+				? raw.bookings
+				: Object.fromEntries(Object.entries(raw).filter(([key, value]) => !["timeSlots", "viewGroups"].includes(key) && Array.isArray(value)));
 	}
 
-	const timeSlots = Array.isArray(raw?.timeSlots) && raw.timeSlots.length
-		? raw.timeSlots.map(String)
-		: Object.keys(bookingSource).filter((key) => Array.isArray(bookingSource[key])).map(String);
+	const timeSlots =
+		Array.isArray(raw?.timeSlots) && raw.timeSlots.length
+			? raw.timeSlots.map(String)
+			: Object.keys(bookingSource)
+					.filter((key) => Array.isArray(bookingSource[key]))
+					.map(String);
 
 	const bookings = {};
 	timeSlots.forEach((slot) => {
@@ -1682,14 +1730,16 @@ async function saveImport() {
 		const isFirstImport = !hasSavedViewGroups;
 		const nextViewGroups = isFirstImport ? autoViewGroups(normalized.timeSlots) : viewGroups;
 		const newSlotKeys = new Set(normalized.timeSlots.map(slotKey));
-		const groupsPointToRemovedSlots = !isFirstImport && viewGroups.some((group) => {
-			if (group.slots?.length) return group.slots.some((slot) => !newSlotKeys.has(slotKey(slot)));
-			if (group.fromTime && group.toTime) {
-				const hadCoveredSlots = getViewGroupSlots(group, timeSlots).length > 0;
-				return hadCoveredSlots && getViewGroupSlots(group, normalized.timeSlots).length === 0;
-			}
-			return false;
-		});
+		const groupsPointToRemovedSlots =
+			!isFirstImport &&
+			viewGroups.some((group) => {
+				if (group.slots?.length) return group.slots.some((slot) => !newSlotKeys.has(slotKey(slot)));
+				if (group.fromTime && group.toTime) {
+					const hadCoveredSlots = getViewGroupSlots(group, timeSlots).length > 0;
+					return hadCoveredSlots && getViewGroupSlots(group, normalized.timeSlots).length === 0;
+				}
+				return false;
+			});
 		const nextTables = {};
 		const nextTableNumbers = {};
 		const nextTableRooms = {};
@@ -1716,9 +1766,7 @@ async function saveImport() {
 			});
 		});
 
-		const nextSelectedSlotKey = nextViewGroups.some((group) => group.key === selectedSlotKey)
-			? selectedSlotKey
-			: nextViewGroups[0]?.key || "";
+		const nextSelectedSlotKey = nextViewGroups.some((group) => group.key === selectedSlotKey) ? selectedSlotKey : nextViewGroups[0]?.key || "";
 
 		if (window.database) {
 			const changes = {
@@ -1770,21 +1818,21 @@ async function saveImport() {
 }
 
 async function clearAllReservations() {
-	if (!confirm("Ryd ALLE reservationer for alle tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Handlingen kan ikke fortrydes."))
-		return;
+	if (!confirm("Ryd ALLE reservationer for alle tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Handlingen kan ikke fortrydes.")) return;
 
 	const nextTables = {};
 	timeSlots.forEach((slot) => (nextTables[slotKey(slot)] = {}));
 
 	try {
-		if (window.database) await update(ref(window.database), {
-			tables: nextTables,
-			kitchenOrders: {},
-			barOrders: {},
-			runnerOrders: {},
-			"settings/tableNumbers": {},
-			"settings/tableRooms": {},
-		});
+		if (window.database)
+			await update(ref(window.database), {
+				tables: nextTables,
+				kitchenOrders: {},
+				barOrders: {},
+				runnerOrders: {},
+				"settings/tableNumbers": {},
+				"settings/tableRooms": {},
+			});
 		tables = nextTables;
 		tableNumbers = {};
 		tableRooms = {};
@@ -1884,28 +1932,31 @@ function renderStatusLegend() {
 function renderPaxBreakdown() {
 	const container = document.querySelector("#paxBreakdownGroups");
 	if (!container) return;
-	container.innerHTML = viewGroups.map((group) => {
-		const counts = {};
-		getSlotsForView(group.key).forEach((slotK) => {
-			Object.values(tables[slotK] || {}).forEach((table) => {
-				const pax = toQuantity(table.guests);
-				if (pax > 0) counts[pax] = (counts[pax] || 0) + 1;
+	container.innerHTML = viewGroups
+		.map((group) => {
+			const counts = {};
+			getSlotsForView(group.key).forEach((slotK) => {
+				Object.values(tables[slotK] || {}).forEach((table) => {
+					const pax = toQuantity(table.guests);
+					if (pax > 0) counts[pax] = (counts[pax] || 0) + 1;
+				});
 			});
-		});
-		const keys = Object.keys(counts)
-			.map(Number)
-			.sort((a, b) => a - b);
-		const summary = keys
-			.map((pax) => {
-				const count = counts[pax];
-				return `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700" title="${count} bord${count === 1 ? "" : "e"} med ${pax} gæster">${pax} pax: <strong>${count}</strong></span>`;
-			})
-			.join("") || `<span class="text-[11px] italic text-slate-400">Ingen borde</span>`;
-		return `<div>
+			const keys = Object.keys(counts)
+				.map(Number)
+				.sort((a, b) => a - b);
+			const summary =
+				keys
+					.map((pax) => {
+						const count = counts[pax];
+						return `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700" title="${count} bord${count === 1 ? "" : "e"} med ${pax} gæster">${pax} pax: <strong>${count}</strong></span>`;
+					})
+					.join("") || `<span class="text-[11px] italic text-slate-400">Ingen borde</span>`;
+			return `<div>
 			<p class="mb-1.5 text-xs font-bold text-slate-700">${escapeHtml(group.label)}</p>
 			<div class="flex flex-wrap gap-1">${summary}</div>
 		</div>`;
-	}).join("");
+		})
+		.join("");
 }
 
 function renderRoomSection(room) {
@@ -1981,7 +2032,7 @@ function renderTableCard(id, table, slotKey) {
 	const extras = table.extras || {};
 	const isMissingNumber = !tableNumbers[String(id)];
 	const numberHtml = isMissingNumber
-		? `<span class="font-display text-base font-bold text-amber-700 sm:text-lg">Mangler bord nr</span>`
+		? `<span class="font-display text-base font-bold text-amber-700 sm:text-lg">Intet bordnr.</span>`
 		: `<span class="font-display text-base font-bold text-slate-900 sm:text-lg">${escapeHtml(formatTableLabel(id))}</span>`;
 	const pescetarianQuantity = toQuantity(extras.pescetarianQuantity);
 	const drinksTotalForCard = getDrinksTotal(table);
@@ -2546,7 +2597,10 @@ function renderRunnerDrinksBox(group, courseOrders, colors) {
 async function serveRunnerCourse(tableId, courseKey) {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const orderIds = Object.entries(runnerOrders)
-		.filter(([, order]) => orderMatchesSelectedView(order, viewSlots) && String(order.tableId) === String(tableId) && getCourseKey(order.course) === courseKey)
+		.filter(
+			([, order]) =>
+				orderMatchesSelectedView(order, viewSlots) && String(order.tableId) === String(tableId) && getCourseKey(order.course) === courseKey,
+		)
 		.map(([id]) => id);
 	if (!orderIds.length) return;
 
@@ -2852,11 +2906,9 @@ function openModal(id, slotKey) {
 	modalTitle.textContent = formatTableLabel(id);
 	stopEditingTableNumber();
 	const currentRoom = tableRooms[String(id)] || "";
-	const roomOptions = Array.from(new Set([
-		...settingsRooms.map((room) => room.name),
-		...Object.values(tableRooms),
-		...(currentRoom ? [currentRoom] : []),
-	].filter(Boolean)));
+	const roomOptions = Array.from(
+		new Set([...settingsRooms.map((room) => room.name), ...Object.values(tableRooms), ...(currentRoom ? [currentRoom] : [])].filter(Boolean)),
+	);
 	tableRoomInput.innerHTML = `<option value="" class="bg-white text-slate-900">Ikke tildelt</option>${roomOptions
 		.map((room) => `<option value="${escapeHtml(room)}" class="bg-white text-slate-900">${escapeHtml(room)}</option>`)
 		.join("")}`;
@@ -3110,16 +3162,16 @@ function isTableInUse(slot, tableId) {
 
 function populateWalkInTableOptions() {
 	const options = getAllKnownTableIds()
-		.map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(formatTableLabel(id))}${!tableNumbers[id] ? ` · ${escapeHtml(id)}` : ""}${tableRooms[id] ? ` · ${escapeHtml(tableRooms[id])}` : ""}</option>`)
+		.map(
+			(id) =>
+				`<option value="${escapeHtml(id)}">${escapeHtml(formatTableLabel(id))}${!tableNumbers[id] ? ` · ${escapeHtml(id)}` : ""}${tableRooms[id] ? ` · ${escapeHtml(tableRooms[id])}` : ""}</option>`,
+		)
 		.join("");
-	walkInTable.innerHTML = `<option value="">— Mangler bord nr —</option>${options}<option value="__new_table__">Nyt bord...</option>`;
+	walkInTable.innerHTML = `<option value="">— Intet bordnr. —</option>${options}<option value="__new_table__">Nyt bord...</option>`;
 }
 
 function openWalkIn() {
-	walkInSlot.innerHTML = timeSlots.map(
-		(slot) =>
-			`<option value="${slotKey(slot)}" ${slot === selectedSlotLabel() ? "selected" : ""}>${escapeHtml(slot)}</option>`,
-	).join("");
+	walkInSlot.value = selectedSlotLabel() || timeSlots[0] || "";
 
 	populateWalkInTableOptions();
 	renderWalkInRoomOptions();
@@ -3151,11 +3203,24 @@ function closeWalkInForm() {
 async function saveWalkIn() {
 	walkInMessage.textContent = "";
 
-	const slot = walkInSlot.value;
-	if (!slot || !timeSlots.some((time) => slotKey(time) === slot)) {
-		walkInMessage.textContent = "Vælg et gyldigt tidspunkt.";
+	const time = walkInSlot.value.trim();
+	const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+	if (!match) {
+		walkInMessage.textContent = "Indtast et gyldigt tidspunkt i 24-timers format, fx 18:15.";
 		return;
 	}
+	const normalizedTime = `${match[1]}:${match[2]}`;
+	const slot = slotKey(normalizedTime);
+	const nextTimeSlots = Array.from(new Set([...timeSlots, normalizedTime])).sort((a, b) => timeToMinutes(a) - timeToMinutes(b));
+	const matchingViewGroup = viewGroups.find((group) => {
+		if (group.fromTime && group.toTime) {
+			const minutes = timeToMinutes(normalizedTime);
+			return minutes >= timeToMinutes(group.fromTime) && minutes < timeToMinutes(group.toTime);
+		}
+		return group.slots?.some((groupSlot) => slotKey(groupSlot) === slot);
+	});
+	const nextViewGroups = matchingViewGroup ? viewGroups : [...viewGroups, { key: `walkin_${slot}`, label: normalizedTime, slots: [slot] }];
+	const targetView = matchingViewGroup?.key || nextViewGroups[nextViewGroups.length - 1]?.key || slot;
 
 	const tableChoice = walkInTable.value;
 	const isNewNumber = tableChoice === "__new_table__";
@@ -3232,19 +3297,25 @@ async function saveWalkIn() {
 				[`tables/${slot}/${tableId}`]: tableData,
 				[`settings/tableNumbers/${tableId}`]: nextTableNumbers[tableId] || null,
 				[`settings/tableRooms/${tableId}`]: nextTableRooms[tableId] || null,
+				"settings/timeSlots": nextTimeSlots,
 			};
+			if (!matchingViewGroup) changes["settings/viewGroups"] = nextViewGroups;
 			await update(ref(window.database), changes);
 		}
 
+		timeSlots = nextTimeSlots;
+		if (!matchingViewGroup) {
+			viewGroups = nextViewGroups;
+			hasSavedViewGroups = true;
+		}
 		tables = nextTables;
 		tableNumbers = nextTableNumbers;
 		tableRooms = nextTableRooms;
-		const targetView = viewGroups.find((group) => getSlotsForView(group.key).includes(slot))?.key || slot;
 		if (activeView !== "tables") setView("tables");
 		if (targetView !== selectedSlotKey) {
 			selectedSlotKey = targetView;
-			renderTimeSlotTabs();
 		}
+		renderTimeSlotTabs();
 		renderTables();
 		renderKitchen();
 		renderBar();
@@ -3292,9 +3363,7 @@ async function deleteWalkInTable() {
 		}
 	});
 
-	const existsInAnotherSlot = Object.entries(tables).some(([slotKeyValue, slotTables]) =>
-		slotKeyValue !== slot && Boolean(slotTables?.[tableId]),
-	);
+	const existsInAnotherSlot = Object.entries(tables).some(([slotKeyValue, slotTables]) => slotKeyValue !== slot && Boolean(slotTables?.[tableId]));
 	if (!existsInAnotherSlot) {
 		changes[`settings/tableNumbers/${tableId}`] = null;
 		changes[`settings/tableRooms/${tableId}`] = null;
@@ -4440,7 +4509,6 @@ reservationsModal.addEventListener("click", (event) => {
 });
 reservationsSearch.addEventListener("input", renderReservationsList);
 
-
 // Opsætning-tabs.
 settingsTabs
 	.querySelectorAll("[data-settings-tab]")
@@ -4463,9 +4531,6 @@ document.querySelector("#cancelWalkIn").addEventListener("click", closeWalkInFor
 document.querySelector("#saveWalkIn").addEventListener("click", saveWalkIn);
 walkInModal.addEventListener("click", (event) => {
 	if (event.target === walkInModal) closeWalkInForm();
-});
-walkInSlot.addEventListener("change", () => {
-	populateWalkInTableOptions();
 });
 walkInTable.addEventListener("change", () => {
 	const isNew = walkInTable.value === "__new_table__";
@@ -4570,10 +4635,7 @@ if (hasFirebaseConfig) {
 
 		onValue(ref(window.database, "tables"), (snapshot) => {
 			const value = snapshot.val() || {};
-			const tableSlotKeys = Array.from(new Set([
-				...timeSlots.map(slotKey),
-				...Object.keys(value),
-			]));
+			const tableSlotKeys = Array.from(new Set([...timeSlots.map(slotKey), ...Object.keys(value)]));
 			tables = Object.fromEntries(tableSlotKeys.map((key) => [key, value[key] || {}]));
 			if (!hasAutoSelectedSlot) {
 				hasAutoSelectedSlot = true;
@@ -4619,13 +4681,15 @@ if (hasFirebaseConfig) {
 
 		onValue(ref(window.database, "settings/rooms"), (snapshot) => {
 			const savedRooms = snapshot.val();
-			settingsRooms = Array.isArray(savedRooms) ? savedRooms.map((room, index) => ({
-				id: room.id || `room-${index + 1}`,
-				name: room.name || `Lokale ${index + 1}`,
-				accent: room.accent || "text-slate-700",
-				line: room.line || "bg-slate-500",
-				nav: room.nav || "bg-slate-200 text-slate-700",
-			})) : settingsRooms;
+			settingsRooms = Array.isArray(savedRooms)
+				? savedRooms.map((room, index) => ({
+						id: room.id || `room-${index + 1}`,
+						name: room.name || `Lokale ${index + 1}`,
+						accent: room.accent || "text-slate-700",
+						line: room.line || "bg-slate-500",
+						nav: room.nav || "bg-slate-200 text-slate-700",
+					}))
+				: settingsRooms;
 			if (!settingsModal.classList.contains("hidden") && activeSettingsTab === "borde") {
 				renderSettingsRows();
 				renderSettingsTableRows();
