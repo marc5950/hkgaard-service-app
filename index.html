@@ -618,6 +618,7 @@
 					</button>
 				</div>
 				<div id="drinksPickerBody" class="space-y-4 p-4 sm:p-5"></div>
+				<p id="drinksPickerMessage" class="px-4 text-sm font-bold text-rose-700 sm:px-5" role="status" aria-live="polite"></p>
 				<div class="p-4 pt-0 sm:p-5 sm:pt-0">
 					<button
 						id="closeDrinksPickerBottom"
@@ -754,7 +755,7 @@
 				</div>
 				<div class="space-y-3 p-4 sm:p-5">
 					<div>
-						<label for="walkInSlot" class="mb-1 block text-xs font-bold text-slate-700">Hold</label>
+						<label for="walkInSlot" class="mb-1 block text-xs font-bold text-slate-700">Tid</label>
 						<select
 							id="walkInSlot"
 							class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"></select>
@@ -885,16 +886,14 @@
 					<pre
 						class="max-w-full overflow-x-auto text-wrap break-all whitespace-pre-wrap rounded-lg bg-slate-100 p-3 font-mono text-xs text-slate-700"
 						id="importPrompt">
-Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Importen skal kun indeholde tidspunkter og bookinger. Faner og tidsintervaller sættes efterfølgende i Opsætning → Tider.
+Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. "timeSlots" er valgfrit og udledes fra bookingnøglerne, hvis det udelades. Fanen "Tider" (Opsætning → Tider) styrer, hvilke tidsintervaller der vises i bordoversigten.
 
-- timeSlots skal indeholde alle bookingtidspunkter som "HH:MM".
 - bookings grupperer reservationerne efter tidspunkt. table er kun med, hvis bordnummeret faktisk fremgår af PDF'en; udelad feltet, hvis der ikke er et bordnummer.
 - room er valgfrit og skal kun udfyldes, hvis lokalet fremgår af PDF'en.
 - Medtag name, phone, pax, pescetar, vinmenu, drikmenu, gt og note, når oplysningerne findes. Brug 0 for manglende antal i felterne pescetar, vinmenu, drikmenu og gt; brug "" for manglende tekst.
 - Returnér kun gyldig JSON uden markdown eller forklarende tekst.
 
 {
-  "timeSlots": ["11:45", "12:30", "17:30", "19:45"],
   "bookings": {
     "11:45": [
       { "table": "101", "name": "Familien Hansen", "pax": 4, "room": "Cafe" },
@@ -907,13 +906,13 @@ Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. Impo
 }</pre
 					>
 					<p class="text-sm font-bold text-emerald-700">Importer reservationer. Tider oprettes automatisk — faner og tidsintervaller sættes i Opsætning → Tider.</p>
+					<p class="text-xs text-slate-500">Fanen "Tider" (Opsætning → Tider) styrer, hvilke tidsintervaller der vises i bordoversigten.</p>
 					<textarea
 						id="importJson"
 						rows="10"
 						spellcheck="false"
 						class="w-full resize-y rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs outline-none transition focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
 						placeholder='{
-  "timeSlots": ["11:45", "12:30", "17:30", "19:45"],
   "bookings": {
     "11:45": [
       { "table": "101", "name": "Familien Hansen", "pax": 4, "room": "Cafe" },

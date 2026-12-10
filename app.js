@@ -161,6 +161,7 @@ let kitchenOrders = {};
 let barOrders = {};
 let runnerOrders = {};
 let barPickerSnapshot = null;
+let isFlushingDrinkOrders = false;
 let activeTableId = null;
 let activeTableSlotKey = null;
 let activeView = "tables";
@@ -236,6 +237,8 @@ const editBookingToggle = document.querySelector("#editBookingToggle");
 const drinksSummary = document.querySelector("#drinksSummary");
 const drinksPickerModal = document.querySelector("#drinksPickerModal");
 const drinksPickerBody = document.querySelector("#drinksPickerBody");
+const drinksPickerMessage = document.querySelector("#drinksPickerMessage");
+const closeDrinksPickerButtons = document.querySelectorAll("#closeDrinksPicker, #closeDrinksPickerBottom");
 const drinkCatalogModal = document.querySelector("#drinkCatalogModal");
 const drinkCatalogSections = document.querySelector("#drinkCatalogSections");
 const reservationsToggle = document.querySelector("#reservationsToggle");
@@ -625,6 +628,28 @@ function getSlotsForView(key) {
 	return [];
 }
 
+function orderMatchesSelectedView(order, viewSlots = getSlotsForView(selectedSlotKey)) {
+	const orderSlot = String(order.slot ?? "");
+	return viewSlots.some((slot) => String(slot) === orderSlot) || orderSlot === selectedSlotKey;
+}
+
+function resolveOrderSlot(order) {
+	const storedSlot = String(order.slot || "");
+	if (timeSlots.some((slot) => slotKey(slot) === storedSlot) || tables[storedSlot]) return storedSlot;
+	if (storedSlot === selectedSlotKey) {
+		const viewSlots = getSlotsForView(selectedSlotKey);
+		const tableId = String(order.tableId ?? "");
+		return viewSlots.find((slot) => tables[slot]?.[tableId]) || viewSlots[0] || storedSlot;
+	}
+	return storedSlot || activeTableSlotKey || selectedSlotKey;
+}
+
+function orderMatchesTableInSlot(order, tableId, slot) {
+	const orderSlot = String(order.slot ?? "");
+	const sameSlot = orderSlot === String(slot) || (orderSlot === selectedSlotKey && getSlotsForView(selectedSlotKey).includes(slot));
+	return sameSlot && String(order.tableId ?? "") === String(tableId ?? "");
+}
+
 function getViewLabel(key) {
 	const group = viewGroups.find((candidate) => candidate.key === key);
 	return group?.label || timeSlots.find((slot) => slotKey(slot) === key) || key;
@@ -725,7 +750,8 @@ function computeRoomGroups() {
 		if (hasReservationForRoomAndSlot(room.name, slotLabel)) addRoom(room.name);
 	});
 	Object.values(roomReservations).forEach((reservation) => {
-		const roomName = reservation.roomName || reservation.roomId;
+		if (!reservation) return;
+		const roomName = reservation.roomName ?? reservation.roomId ?? "";
 		if (roomName && hasReservationForRoomAndSlot(roomName, slotLabel)) addRoom(roomName);
 	});
 
@@ -1290,7 +1316,9 @@ function reservationOverlapsSlot(reservation, slotLabel) {
 
 function getReservationForRoomAndSlot(roomName, slotLabel) {
 	return (
-		Object.values(roomReservations).find((reservation) => (reservation.roomName || reservation.roomId) === roomName && reservationOverlapsSlot(reservation, slotLabel)) || null
+		Object.values(roomReservations).find((reservation) =>
+			reservation && (reservation.roomName ?? reservation.roomId ?? "") === roomName && reservationOverlapsSlot(reservation, slotLabel),
+		) || null
 	);
 }
 
@@ -1300,25 +1328,33 @@ function getUpcomingReservationForRoom(roomName, slotLabel) {
 	return (
 		Object.values(roomReservations)
 			.filter(
-				(reservation) => (reservation.roomName || reservation.roomId) === roomName && reservation.date === todayIsoDate() && timeToMinutes(reservation.startTime) > slotMinutes,
+				(reservation) =>
+					reservation &&
+					(reservation.roomName ?? reservation.roomId ?? "") === roomName &&
+					reservation.date === todayIsoDate() &&
+					timeToMinutes(reservation.startTime) > slotMinutes,
 			)
 			.sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime))[0] || null
 	);
 }
 
-function hasReservationForRoomAndSlot(roomId, slotLabel) {
-	return Boolean(getReservationForRoomAndSlot(roomId, slotLabel) || getUpcomingReservationForRoom(roomId, slotLabel));
+function hasReservationForRoomAndSlot(roomName, slotLabel) {
+	return Boolean(getReservationForRoomAndSlot(roomName, slotLabel) || getUpcomingReservationForRoom(roomName, slotLabel));
 }
 
 function getRoomNameById(roomName) {
-	return roomName || "";
+	return roomName || "Intet lokale";
 }
 
 function renderRoomReservationsList() {
+	if (!settingsRoomReservationsList) {
+		console.warn("Listen over selskaber findes ikke i DOM'en.");
+		return;
+	}
 	const today = todayIsoDate();
 	const upcoming = Object.entries(roomReservations)
+		.filter(([, reservation]) => reservation && reservation.date && reservation.date >= today)
 		.map(([id, reservation]) => ({ id, ...reservation }))
-		.filter((reservation) => reservation.date >= today)
 		.sort((a, b) => (a.date === b.date ? timeToMinutes(a.startTime) - timeToMinutes(b.startTime) : a.date.localeCompare(b.date)));
 
 	if (!upcoming.length) {
@@ -1330,8 +1366,8 @@ function renderRoomReservationsList() {
 		.map(
 			(reservation) => `<div class="flex items-start gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2">
 				<div class="min-w-0 flex-1">
-					<p class="text-sm font-bold text-violet-950">🎉 ${escapeHtml(getRoomNameById(reservation.roomName || reservation.roomId))} · ${escapeHtml(formatDanishDate(reservation.date))} · ${escapeHtml(reservation.startTime)}–${escapeHtml(reservation.endTime)}${reservation.date === today ? ` <span class="ml-1 rounded-full bg-violet-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800">i dag</span>` : ""}</p>
-					<p class="text-xs font-semibold text-violet-900">${escapeHtml(reservation.title)} · ${toQuantity(reservation.guests)} pax</p>
+					<p class="text-sm font-bold text-violet-950">🎉 ${escapeHtml(getRoomNameById(reservation.roomName ?? reservation.roomId ?? ""))} · ${escapeHtml(formatDanishDate(reservation.date))} · ${escapeHtml(reservation.startTime || "–")}–${escapeHtml(reservation.endTime || "–")}${reservation.date === today ? ` <span class="ml-1 rounded-full bg-violet-200 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800">i dag</span>` : ""}</p>
+					<p class="text-xs font-semibold text-violet-900">${escapeHtml(reservation.title || "Selskab")} · ${toQuantity(reservation.guests)} pax</p>
 					${reservation.note ? `<p class="mt-0.5 truncate text-xs text-violet-800">${escapeHtml(reservation.note)}</p>` : ""}
 				</div>
 				<button data-edit-reservation="${reservation.id}" class="shrink-0 rounded-lg border border-violet-300 bg-white px-2 py-1 text-xs font-bold text-violet-700 hover:bg-violet-100">Rediger</button>
@@ -1372,11 +1408,12 @@ function openRoomReservationForm(id = null) {
 	const roomNames = Array.from(new Set([
 		...settingsRooms.map((room) => String(room.name).trim()).filter(Boolean),
 		...Object.values(tableRooms).map((name) => String(name).trim()).filter(Boolean),
-		...(reservation?.roomName || reservation?.roomId ? [String(reservation.roomName || reservation.roomId)] : []),
+		...(reservation?.roomName || reservation?.roomId ? [String(reservation.roomName ?? reservation.roomId)] : []),
 	]));
-	roomReservationRoom.innerHTML = roomNames
-		.map((name) => `<option value="${escapeHtml(name)}" ${reservation && (reservation.roomName || reservation.roomId) === name ? "selected" : ""}>${escapeHtml(name)}</option>`)
-		.join("");
+	const selectedRoomName = reservation?.roomName ?? reservation?.roomId ?? "";
+	roomReservationRoom.innerHTML = `<option value="" ${selectedRoomName === "" ? "selected" : ""}>Intet lokale (hele restauranten)</option>${roomNames
+		.map((name) => `<option value="${escapeHtml(name)}" ${selectedRoomName === name ? "selected" : ""}>${escapeHtml(name)}</option>`)
+		.join("")}`;
 	roomReservationDate.value = reservation ? reservation.date : todayIsoDate();
 	fillTimeSelects(roomReservationStartHour, roomReservationStartMinute, reservation ? reservation.startTime : "16:00");
 	fillTimeSelects(roomReservationEndHour, roomReservationEndMinute, reservation ? reservation.endTime : "23:00");
@@ -1405,8 +1442,8 @@ async function saveRoomReservationForm() {
 	const guests = toQuantity(roomReservationGuests.value);
 	const note = roomReservationNote.value.trim();
 
-	if (!roomName || !date || !startTime || !endTime || !title || !guests) {
-		roomReservationMessage.textContent = "Udfyld lokale, dato, start, slut, titel og antal pax.";
+	if (!date || !startTime || !endTime || !title || !guests) {
+		roomReservationMessage.textContent = "Udfyld dato, start, slut, titel og antal pax.";
 		return;
 	}
 	if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
@@ -1416,7 +1453,8 @@ async function saveRoomReservationForm() {
 	const overlap = Object.entries(roomReservations).find(
 		([id, reservation]) =>
 			id !== editingRoomReservationId &&
-			(reservation.roomName || reservation.roomId) === roomName &&
+			reservation &&
+			(reservation.roomName ?? reservation.roomId ?? "") === roomName &&
 			reservation.date === date &&
 			timeToMinutes(reservation.startTime) < timeToMinutes(endTime) &&
 			timeToMinutes(startTime) < timeToMinutes(reservation.endTime),
@@ -1426,7 +1464,7 @@ async function saveRoomReservationForm() {
 		return;
 	}
 
-	const id = editingRoomReservationId || push(ref(window.database, "roomReservations")).key;
+	const id = editingRoomReservationId || (window.database ? push(ref(window.database, "roomReservations")).key : `demo-${Date.now()}`);
 	const record = { roomName, date, startTime, endTime, title, guests, note, createdAt: roomReservations[id]?.createdAt || Date.now() };
 
 	roomReservationMessage.textContent = "Gemmer...";
@@ -1872,8 +1910,8 @@ function renderPaxBreakdown() {
 
 function renderRoomSection(room) {
 	const isCollapsed = collapsedRooms.has(room.id);
-	const reservation = getReservationForRoomAndSlot(room.id, selectedSlotLabel());
-	const upcomingReservation = reservation ? null : getUpcomingReservationForRoom(room.id, selectedSlotLabel());
+	const reservation = getReservationForRoomAndSlot(room.name, selectedSlotLabel());
+	const upcomingReservation = reservation ? null : getUpcomingReservationForRoom(room.name, selectedSlotLabel());
 	const shownReservation = reservation || upcomingReservation;
 
 	const entries = room.entries || [];
@@ -2064,7 +2102,7 @@ function setView(view) {
 function groupPendingOrders() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const activeOrders = Object.entries(kitchenOrders)
-		.filter(([, order]) => order.status === "pending" && viewSlots.includes(order.slot))
+		.filter(([, order]) => order.status === "pending" && orderMatchesSelectedView(order, viewSlots))
 		.sort(([, first], [, second]) => (first.createdAt || 0) - (second.createdAt || 0));
 
 	const groupedOrders = new Map();
@@ -2193,7 +2231,7 @@ async function completeCourse(tableId, courseKey) {
 		.filter(
 			([, order]) =>
 				order.status === "pending" &&
-				viewSlots.includes(order.slot) &&
+				orderMatchesSelectedView(order, viewSlots) &&
 				String(order.tableId) === String(tableId) &&
 				getCourseKey(order.course) === courseKey,
 		)
@@ -2204,7 +2242,7 @@ async function completeCourse(tableId, courseKey) {
 async function completeOrder(orderId) {
 	const order = kitchenOrders[orderId];
 	if (!order) return;
-	const slot = order.slot || selectedSlotKey;
+	const slot = resolveOrderSlot(order);
 
 	delete kitchenOrders[orderId];
 	renderKitchen();
@@ -2236,7 +2274,7 @@ async function completeOrder(orderId) {
 function groupBarOrders() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const activeOrders = Object.entries(barOrders)
-		.filter(([, order]) => viewSlots.includes(order.slot))
+		.filter(([, order]) => orderMatchesSelectedView(order, viewSlots))
 		.sort(([, first], [, second]) => (first.createdAt || 0) - (second.createdAt || 0));
 
 	const groupedOrders = new Map();
@@ -2253,7 +2291,7 @@ function groupBarOrders() {
 
 function renderBarSummary() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
-	const activeOrders = Object.values(barOrders).filter((order) => viewSlots.includes(order.slot));
+	const activeOrders = Object.values(barOrders).filter((order) => orderMatchesSelectedView(order, viewSlots));
 	const byCategory = {};
 	activeOrders.forEach((order) => {
 		const key = order.categoryId || "ukendt";
@@ -2355,7 +2393,7 @@ function renderBarCard(group) {
 function groupRunnerOrders() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const allOrders = Object.entries(runnerOrders)
-		.filter(([, order]) => viewSlots.includes(order.slot))
+		.filter(([, order]) => orderMatchesSelectedView(order, viewSlots))
 		.sort(([, first], [, second]) => (first.createdAt || 0) - (second.createdAt || 0));
 
 	const activeOrders = allOrders.filter(([, order]) => {
@@ -2508,12 +2546,12 @@ function renderRunnerDrinksBox(group, courseOrders, colors) {
 async function serveRunnerCourse(tableId, courseKey) {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const orderIds = Object.entries(runnerOrders)
-		.filter(([, order]) => viewSlots.includes(order.slot) && String(order.tableId) === String(tableId) && getCourseKey(order.course) === courseKey)
+		.filter(([, order]) => orderMatchesSelectedView(order, viewSlots) && String(order.tableId) === String(tableId) && getCourseKey(order.course) === courseKey)
 		.map(([id]) => id);
 	if (!orderIds.length) return;
 
 	const firstOrder = runnerOrders[orderIds[0]];
-	const slot = firstOrder.slot;
+	const slot = resolveOrderSlot(firstOrder);
 	const status = servedStatusByCourse[courseKey];
 
 	if (status) {
@@ -2532,9 +2570,10 @@ async function createKitchenOrder(tableId, quantity, note, course, readyStatus =
 	if (!(Number(quantity) > 0)) return;
 
 	const timestamp = Date.now();
+	const slot = slotOverride || activeTableSlotKey || selectedSlotKey;
 	const order = {
-		tableId: Number(tableId),
-		slot: slotOverride || selectedSlotKey,
+		tableId: String(tableId || ""),
+		slot,
 		room: getRoomName(tableId),
 		course,
 		quantity,
@@ -2561,12 +2600,12 @@ async function createCourseOrders({ tableId, course, readyStatus, note, guests, 
 }
 
 async function createBarOrder(tableId, itemId, itemName, categoryId, categoryName, quantity, note, slotOverride = null) {
-	const slot = slotOverride || selectedSlotKey;
+	const slot = slotOverride || activeTableSlotKey || selectedSlotKey;
 	if (!(Number(quantity) > 0)) return;
 
 	const timestamp = Date.now();
 	const order = {
-		tableId: Number(tableId),
+		tableId: String(tableId || ""),
 		slot,
 		room: getRoomName(tableId),
 		itemId,
@@ -2579,8 +2618,10 @@ async function createBarOrder(tableId, itemId, itemName, categoryId, categoryNam
 	};
 
 	if (window.database) {
-		const orderId = push(ref(window.database, "barOrders")).key;
-		await update(ref(window.database), { [`barOrders/${orderId}`]: order });
+		const orderRef = await push(ref(window.database, "barOrders"), order);
+		barOrders[orderRef.key] = order;
+		renderTimeSlotTabs();
+		if (activeView === "bar") renderBar();
 	} else {
 		barOrders[`demo-bar-${timestamp}-${Math.random().toString(36).slice(2, 6)}`] = order;
 		if (activeView === "bar") renderBar();
@@ -2590,7 +2631,7 @@ async function createBarOrder(tableId, itemId, itemName, categoryId, categoryNam
 async function completeBarOrder(orderId) {
 	const order = barOrders[orderId];
 	if (!order) return;
-	const slot = order.slot || selectedSlotKey;
+	const slot = resolveOrderSlot(order);
 
 	delete barOrders[orderId];
 	if (activeView === "bar") renderBar();
@@ -2604,12 +2645,12 @@ async function completeBarOrder(orderId) {
 }
 
 async function createRunnerOrder(tableId, course, quantity, note, slotOverride = null) {
-	const slot = slotOverride || selectedSlotKey;
+	const slot = slotOverride || activeTableSlotKey || selectedSlotKey;
 	if (!(Number(quantity) > 0)) return;
 
 	const timestamp = Date.now();
 	const order = {
-		tableId: Number(tableId),
+		tableId: String(tableId || ""),
 		slot,
 		room: getRoomName(tableId),
 		course,
@@ -2630,7 +2671,7 @@ async function createRunnerOrder(tableId, course, quantity, note, slotOverride =
 async function clearRunnerOrdersFor(tableId, slot, courseKey = null) {
 	const changes = {};
 	Object.entries(runnerOrders).forEach(([orderId, order]) => {
-		const matches = order.slot === slot && String(order.tableId) === String(tableId) && (!courseKey || getCourseKey(order.course) === courseKey);
+		const matches = orderMatchesTableInSlot(order, tableId, slot) && (!courseKey || getCourseKey(order.course) === courseKey);
 		if (matches) {
 			delete runnerOrders[orderId];
 			changes[`runnerOrders/${orderId}`] = null;
@@ -2644,7 +2685,7 @@ async function clearRunnerOrdersFor(tableId, slot, courseKey = null) {
 async function clearBarOrdersFor(tableId, slot) {
 	const changes = {};
 	Object.entries(barOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			delete barOrders[orderId];
 			changes[`barOrders/${orderId}`] = null;
 		}
@@ -2855,6 +2896,7 @@ function renderDrinksSummary(table) {
 
 function openDrinksPicker() {
 	if (!activeTableId) return;
+	drinksPickerMessage.textContent = "";
 	const table = getActiveTable();
 	const drinks = getDrinks(table);
 	barPickerSnapshot = JSON.parse(JSON.stringify(drinks));
@@ -2868,10 +2910,28 @@ function openDrinksPicker() {
 	drinksPickerModal.classList.add("flex");
 }
 async function closeDrinksPicker() {
-	drinksPickerModal.classList.add("hidden");
-	drinksPickerModal.classList.remove("flex");
-	await flushDrinkOrdersToBar();
-	renderDrinksSummary(getActiveTable());
+	if (isFlushingDrinkOrders) return;
+	isFlushingDrinkOrders = true;
+	drinksPickerMessage.textContent = "Sender drikkevarer til baren...";
+	closeDrinksPickerButtons.forEach((button) => {
+		button.disabled = true;
+	});
+
+	try {
+		await flushDrinkOrdersToBar();
+		drinksPickerModal.classList.add("hidden");
+		drinksPickerModal.classList.remove("flex");
+		drinksPickerMessage.textContent = "";
+		renderDrinksSummary(getActiveTable());
+	} catch (error) {
+		console.error("Kunne ikke sende drikkevarebestillingen til baren:", error);
+		drinksPickerMessage.textContent = `Bestillingen kunne ikke sendes: ${error.message || "kontrollér forbindelsen, og prøv igen."}`;
+	} finally {
+		isFlushingDrinkOrders = false;
+		closeDrinksPickerButtons.forEach((button) => {
+			button.disabled = false;
+		});
+	}
 }
 
 async function flushDrinkOrdersToBar() {
@@ -2910,7 +2970,6 @@ async function flushDrinkOrdersToBar() {
 
 	const slot = activeTableSlotKey || selectedSlotKey;
 	const tableId = activeTableId;
-	barPickerSnapshot = null;
 
 	for (const d of decreases) {
 		await reduceBarOrdersForItem(slot, tableId, d.categoryId, d.itemId, d.quantity);
@@ -2918,6 +2977,7 @@ async function flushDrinkOrdersToBar() {
 	for (const order of increases) {
 		await createBarOrder(tableId, order.itemId, order.itemName, order.categoryId, order.categoryName, order.quantity, table.note, slot);
 	}
+	barPickerSnapshot = null;
 }
 
 function renderStepperRow(label, count, decrementKey, incrementKey) {
@@ -3214,19 +3274,19 @@ async function deleteWalkInTable() {
 	const runnerOrderIds = [];
 
 	Object.entries(kitchenOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			kitchenOrderIds.push(orderId);
 			changes[`kitchenOrders/${orderId}`] = null;
 		}
 	});
 	Object.entries(barOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			barOrderIds.push(orderId);
 			changes[`barOrders/${orderId}`] = null;
 		}
 	});
 	Object.entries(runnerOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && String(order.tableId) === String(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			runnerOrderIds.push(orderId);
 			changes[`runnerOrders/${orderId}`] = null;
 		}
@@ -4099,19 +4159,19 @@ async function saveNote() {
 	const changes = { [`tables/${slot}/${tableId}/note`]: note };
 
 	Object.entries(kitchenOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId) && order.status === "pending") {
+		if (orderMatchesTableInSlot(order, tableId, slot) && order.status === "pending") {
 			kitchenOrders[orderId] = { ...order, note };
 			changes[`kitchenOrders/${orderId}/note`] = note;
 		}
 	});
 	Object.entries(barOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			barOrders[orderId] = { ...order, note };
 			changes[`barOrders/${orderId}/note`] = note;
 		}
 	});
 	Object.entries(runnerOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			runnerOrders[orderId] = { ...order, note };
 			changes[`runnerOrders/${orderId}/note`] = note;
 		}
@@ -4143,21 +4203,21 @@ async function clearTable(tableId, slotOverride) {
 	};
 
 	Object.entries(kitchenOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId) && order.status === "pending") {
+		if (orderMatchesTableInSlot(order, tableId, slot) && order.status === "pending") {
 			delete kitchenOrders[orderId];
 			changes[`kitchenOrders/${orderId}`] = null;
 		}
 	});
 
 	Object.entries(barOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			delete barOrders[orderId];
 			changes[`barOrders/${orderId}`] = null;
 		}
 	});
 
 	Object.entries(runnerOrders).forEach(([orderId, order]) => {
-		if (order.slot === slot && Number(order.tableId) === Number(tableId)) {
+		if (orderMatchesTableInSlot(order, tableId, slot)) {
 			delete runnerOrders[orderId];
 			changes[`runnerOrders/${orderId}`] = null;
 		}
