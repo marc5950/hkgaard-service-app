@@ -104,13 +104,13 @@ const nextStatusByStatus = {
 const waitingTextByStatus = {
 	empty: "Marker bordet ankommet via reservationslisten (📅), eller klik 'Drikkevarer serveret', når gæsterne er ankommet.",
 	arrived: "Server velkomstdrinken og klik 'Drikkevarer serveret'.",
-	drinks_served: "Forretten er sendt til runner. Klik 'Forret serveret', når den er sat på bordet.",
+	drinks_served: "Forretten ligger i Runner-køen. En tjener henter og serverer den og markerer den som serveret.",
 	starter_served: "Bestil hovedretten, når bordet er klar til det.",
 	main_ordered: "Hovedretten er sendt til køkkenet. Vent på at køkkenet trykker den ud.",
-	main_ready: "Hovedretten er klar i køkkenet – runneren kører den ud. Klik på den blinkende prik på bordkortet, når den er serveret.",
+	main_ready: "Hovedretten er klar i køkkenet. En tjener henter og serverer den; brug Runner-køen til at markere den som afleveret.",
 	main_served: "Bestil desserten, når bordet er klar til det.",
 	dessert_ordered: "Desserten er sendt til køkkenet. Vent på at køkkenet trykker den ud.",
-	dessert_ready: "Desserten er klar i køkkenet – runneren kører den ud. Klik på den blinkende prik på bordet, når den er serveret.",
+	dessert_ready: "Desserten er klar i køkkenet. En tjener henter og serverer den; brug Runner-køen til at markere den som afleveret.",
 	dessert_served: "Bordet har fået alle retter. Gør bordet ledigt, når gæsterne er gået.",
 };
 
@@ -706,6 +706,7 @@ function renderTimeSlotTabs() {
 			collapsedRooms.clear();
 			renderTimeSlotTabs();
 			renderTables();
+			renderTablePaxSummary();
 			if (activeView === "kitchen") renderKitchen();
 			if (activeView === "bar") renderBar();
 			if (activeView === "runner") renderRunner();
@@ -951,23 +952,26 @@ function renderSettingsTableRows() {
 }
 
 function renderTablePaxSummary() {
-	const paxCounts = {};
-	const bookedCounts = {};
-	getAllKnownTableIds().forEach((tableId) => {
-		const pax = getTablePaxHint(tableId);
-		if (!pax) return;
-		paxCounts[pax] = (paxCounts[pax] || 0) + 1;
-		if (getTableSlotHints(tableId).length) bookedCounts[pax] = (bookedCounts[pax] || 0) + 1;
-	});
 	tablePaxSummary.innerHTML =
-		Object.keys(paxCounts)
-			.map(Number)
-			.sort((a, b) => a - b)
-			.map(
-				(pax) =>
-					`<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">${pax} pax: ${paxCounts[pax]} borde (${bookedCounts[pax] || 0} booket i dag)</span>`,
-			)
-			.join("") || `<p class="text-sm text-slate-400">Ingen bordstørrelser at vise.</p>`;
+		timeSlots
+			.map((slot) => {
+				const paxCounts = {};
+				Object.values(tables[slotKey(slot)] || {}).forEach((table) => {
+					const pax = toQuantity(table?.guests);
+					if (pax > 0) paxCounts[pax] = (paxCounts[pax] || 0) + 1;
+				});
+				const summary =
+					Object.keys(paxCounts)
+						.map(Number)
+						.sort((a, b) => a - b)
+						.map(
+							(pax) =>
+								`<span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">${pax} pax: ${paxCounts[pax]} borde</span>`,
+						)
+						.join("") || `<span class="text-xs italic text-slate-400">Ingen bookinger</span>`;
+				return `<div><p class="mb-1.5 text-xs font-bold text-slate-700">${escapeHtml(slot)}</p><div class="flex flex-wrap gap-1.5">${summary}</div></div>`;
+			})
+			.join("") || `<p class="text-sm text-slate-400">Ingen tider importeret endnu.</p>`;
 }
 
 async function persistSettingsRooms() {
@@ -3659,25 +3663,23 @@ const GUIDE_SECTIONS = [
 		html: `
             <div class="space-y-5">
                 <p class="text-sm text-slate-600">
-                    Alle fem roller har hver sit ansvar. Ordreansvarlig kan være samme person som Vært uden for rush-perioderne.
-                    Under rush bør de være to.
+                    Værten tager imod gæsterne. Derefter hjælper tjenerne i fællesskab med hele bordforløbet. Bar og køkken klargør bestillinger; Runner er appens kø for det, der skal hentes og serveres.
                 </p>
 
                 <div class="overflow-x-auto rounded-xl border border-slate-200">
                     <table class="w-full text-left text-xs sm:text-sm">
                         <thead class="bg-slate-100 text-slate-700">
                             <tr>
-                                <th class="px-3 py-2 font-bold">Rolle</th>
-                                <th class="px-3 py-2 font-bold">Hvor</th>
-                                <th class="px-3 py-2 font-bold">Bruger primært</th>
+                                <th class="px-3 py-2 font-bold">Funktion</th>
+                                <th class="px-3 py-2 font-bold">Ansvar</th>
+                                <th class="px-3 py-2 font-bold">App-visning</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <tr><td class="px-3 py-2 font-bold">🎩 Vært</td><td class="px-3 py-2">Ved indgangen</td><td class="px-3 py-2">📅 Find en reservation</td></tr>
-                            <tr><td class="px-3 py-2 font-bold">🍽️ Områdeansvarlig</td><td class="px-3 py-2">På gulvet, faste borde</td><td class="px-3 py-2">🍽️ Borde</td></tr>
-                            <tr><td class="px-3 py-2 font-bold">👨‍🍳 Ordreansvarlig</td><td class="px-3 py-2">I køkkenet</td><td class="px-3 py-2">👨‍🍳 Køkken + 🏃 Runner</td></tr>
-                            <tr><td class="px-3 py-2 font-bold">🏃 Runner / afrydder</td><td class="px-3 py-2">Løber</td><td class="px-3 py-2">Intet — får besked mundtligt</td></tr>
+                            <tr><td class="px-3 py-2 font-bold">🍽️ Tjenerteam</td><td class="px-3 py-2">Bestiller, rydder, henter og serverer i fællesskab</td><td class="px-3 py-2">🍽️ Borde og 🏃 Runner</td></tr>
                             <tr><td class="px-3 py-2 font-bold">🍹 Bar</td><td class="px-3 py-2">I baren</td><td class="px-3 py-2">🍹 Bar</td></tr>
+                            <tr><td class="px-3 py-2 font-bold">👨‍🍳 Køkken</td><td class="px-3 py-2">I køkkenet</td><td class="px-3 py-2">👨‍🍳 Køkken</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -3685,33 +3687,31 @@ const GUIDE_SECTIONS = [
                 <div>
                     <h3 class="mb-2 font-display text-xl font-bold text-slate-900">Det store flow</h3>
                     <ol class="space-y-1.5 text-sm text-slate-700">
-                        <li><strong>1.</strong> Vært markerer gæsten ankommet → bordet bliver <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">RØDT</span></li>
-                        <li><strong>2.</strong> Tjener serverer velkomstdrink og trykker <em>Drikkevarer serveret</em></li>
-                        <li><strong>3.</strong> Runneren får automatisk besked om at hente forretten</li>
-                        <li><strong>4.</strong> Ordreansvarlig trykker <em>Kør</em> på runner-siden → bordet bliver <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">GULT</span></li>
-                        <li><strong>5.</strong> Tjener trykker <em>Bestil hovedret</em> → køkkenet får ordren</li>
-                        <li><strong>6.</strong> Køkken trykker <em>Ready</em> → Ordreansvarlig sender en runner og trykker <em>Kør</em> → bordet bliver <span class="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">BLÅT</span></li>
-                        <li><strong>7.</strong> Samme mønster for dessert → bordet bliver <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">GRØNT</span></li>
-                        <li><strong>8.</strong> Tjener trykker <em>Afslut bord</em>, når betalingen er gennemført</li>
+                        <li><strong>1.</strong> Vært byder velkommen, markerer gæsterne <em>Ankommet</em> og viser dem til bordet.</li>
+                        <li><strong>2.</strong> Tjenerne åbner bordet, tjekker forudbestilte drikkevarer og bestiller eventuelle ekstra drikkevarer.</li>
+                        <li><strong>3.</strong> Baren trykker <em>Klar</em>, når drikkevarerne er klar til afhentning. De sendes automatisk til Runner.</li>
+                        <li><strong>4.</strong> Når alle drikkevarer er serveret, trykker en tjener <em>Drikkevarer serveret</em>.</li>
+                        <li><strong>5.</strong> Tjenerne serverer brød og smør og derefter forret. Forretten ligger i Runner-køen; den tjener, der afleverer den, trykker <em>Kør</em>.</li>
+                        <li><strong>6.</strong> Når en tjener rydder forretten, bestiller vedkommende <em>Bestil hovedret</em>. Køkkenet trykker <em>Ready</em>, når maden er klar; ordren går til Runner-køen.</li>
+                        <li><strong>7.</strong> Bordkortet blinker, når maden er klar. Tjek bookingens forudbestillinger: Er der bestilt vinmenu til hovedretten, skal vinen også serveres. En tjener henter og serverer maden og markerer afleveringen med <em>Kør</em> i Runner.</li>
+                        <li><strong>8.</strong> Gentag bestilling, tilberedning og udlevering for dessert.</li>
+                        <li><strong>9.</strong> Efter betaling trykker tjeneren <em>Afslut bord</em>.</li>
                     </ol>
-                    <ul class="mt-2 space-y-1.5 text-sm text-slate-700">
-                        <li><strong>Formiddag:</strong> De fire formiddags-hold (11:45, 12:30, 13:30, 14:15) vises samlet under fanen <em>Formiddag</em>. Bordene grupperes pr. lokale og pr. hold med en lille overskrift over hver gruppe. Man behøver ikke skifte fane undervejs.</li>
-                    </ul>
                 </div>
 
                 <div class="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">
                     <p class="font-bold">Bordstørrelser til opsætning</p>
-                    <p class="mt-1">Under statuslegenden findes en sammenklappet oversigt <strong>🪑 Bordstørrelser til opsætning</strong>. Fold den ud for at se, hvor mange 2-pax, 3-pax, 4-pax osv. borde der er booket for hhv. Formiddag, 17:30 og 19:45. Brug den når I sætter borde frem og dækker.</p>
+                    <p class="mt-1">Under statuslegenden findes en sammenklappet oversigt <strong>🪑 Bordstørrelser til opsætning</strong>. Fold den ud for at se antal borde fordelt på gæsteantal for hvert importeret tidspunkt. Brug den når I sætter borde frem og dækker.</p>
                 </div>
 
                 <div class="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">
                     <p class="font-bold">Walk-in borde</p>
-                    <p class="mt-1">Kommer der gæster uden reservation, åbner vært <strong>📅 Find en reservation</strong> og trykker <strong>+ Tilføj walk-in</strong>. Udfyld hold, bord, navn og antal pax — så er bordet oprettet og klar til tjenerne.</p>
+                    <p class="mt-1">Kommer der gæster uden reservation, åbner værten <strong>📅 Find en reservation</strong> og trykker <strong>+ Tilføj walk-in</strong>. Indtast selv tidspunktet i 24-timers format, fx 18:15, og udfyld bord, navn og antal gæster.</p>
                 </div>
 
                 <div class="rounded-xl bg-violet-50 p-3 text-sm text-violet-900 ring-1 ring-violet-200">
                     <p class="font-bold">Undervejs: Ekstra drikkevarer</p>
-                    <p class="mt-1">Tjener tilføjer varer fra bordets modal → baren får ordren → bar trykker <em>Klar</em> → runner bærer ud → Ordreansvarlig trykker <em>Kør</em> på runner-siden.</p>
+                    <p class="mt-1">En tjener tilføjer varer fra bordets modal → baren gør ordren klar → den vises i Runner → en tjener henter og serverer ordren og trykker <em>Kør</em>.</p>
                 </div>
             </div>`,
 	},
@@ -3726,7 +3726,7 @@ const GUIDE_SECTIONS = [
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Gæster med reservation</h3>
                     <ol class="space-y-1.5 text-sm text-slate-700">
                         <li><strong>1.</strong> Åbn <strong>📅 Find en reservation</strong> (den runde knap i højre side).</li>
-                        <li><strong>2.</strong> Søg på gæstens navn — søgningen dækker automatisk alle hold.</li>
+                        <li><strong>2.</strong> Søg på gæstens navn — søgningen dækker automatisk alle tidsfaner.</li>
                         <li><strong>3.</strong> Tryk <strong>Ankommet</strong> ud for reservationen.</li>
                         <li><strong>4.</strong> Før gæsterne til bordet og sig velkommen.</li>
                     </ol>
@@ -3737,19 +3737,18 @@ const GUIDE_SECTIONS = [
                     <ol class="space-y-1.5 text-sm text-slate-700">
                         <li><strong>1.</strong> Åbn <strong>📅 Find en reservation</strong>.</li>
                         <li><strong>2.</strong> Tryk <strong>+ Tilføj walk-in</strong> øverst.</li>
-                        <li><strong>3.</strong> Vælg hold, bord og skriv gæstens navn.</li>
+                        <li><strong>3.</strong> Indtast tidspunktet frit i 24-timers format, og vælg bord og gæstens navn.</li>
                         <li><strong>4.</strong> Indtast antal pax (og evt. pescetarer, velkomstdrink, vinmenu).</li>
-                        <li><strong>5.</strong> Tryk <strong>Opret bord</strong>. Gæsterne er nu markeret ankommet.</li>
+                        <li><strong>5.</strong> Tryk <strong>Opret bord</strong>, og markér derefter gæsterne ankommet i reservationslisten.</li>
                     </ol>
                 </div>
 
                 <div>
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Godt at vide</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Kun ledige borde vises i walk-in dropdown'en, grupperet pr. lokale.</li>
-                        <li>• Kombinerede borde (fx 101+102) vises som ét valg, men kun hvis begge enkeltborde er ledige.</li>
+                        <li>• Kontrollér bordets lokale og nummer, hvis de vises, inden gæsterne føres til bordet.</li>
                         <li>• Walk-in borde kan fjernes igen ved at åbne bordet og trykke "Fjern walk-in bord" nederst.</li>
-                        <li>• Under rush: dobbelttjek bordnummeret mod bordskiltet.</li>
+                        <li>• Under rush: dobbelttjek bordet og tidspunktet med gæsterne.</li>
                     </ul>
                 </div>
 
@@ -3760,37 +3759,36 @@ const GUIDE_SECTIONS = [
 	},
 	{
 		id: "omraade",
-		label: "🍽️ Områdeansvarlig",
+		label: "🍽️ Tjenerteam",
 		html: `
             <div class="space-y-4">
-                <p class="text-sm font-bold text-amber-700">Har ansvar for faste borde. Tager imod bestillinger og serverer.</p>
+                <p class="text-sm font-bold text-amber-700">Alle tjenere hjælper med hele bordforløbet: bestillinger, afrydning, afhentning og servering.</p>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Velkomstdrink (når bordet er RØDT)</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Når gæsterne ankommer</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Hent velkomstdrinken i baren og sæt den på bordet.</li>
-                        <li>• Tryk <strong>Drikkevarer serveret</strong> i bordets modal.</li>
-                        <li>• Appen sender nu automatisk besked til runneren om, at forretten skal ud.</li>
+                        <li>• Se på bordkortet, om gæsterne er markeret <strong>Ankommet</strong>.</li>
+                        <li>• Åbn bordet og tjek bookingoplysningerne for forudbestilte drikkevarer, fx vinmenu.</li>
+                        <li>• Server forudbestilte drikkevarer uden at bestille dem igen. Tjenerne kan på skift tilføje ekstra drikkevarer via <strong>+ Tilføj drikkevarer</strong>.</li>
                     </ul>
                 </div>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Ekstra drikkevarer (løbende)</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Drikkevarer og forret</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Åbn bordet og tryk <strong>+ Tilføj drikkevarer</strong>.</li>
-                        <li>• Vælg varer med <strong>+/−</strong>.</li>
-                        <li>• Tryk <strong>Færdig (send til bar)</strong>. Baren får ordren øjeblikkeligt.</li>
-                        <li>• Du kan rette antallet igen senere — barens kø opdateres, når du trykker Færdig.</li>
+                        <li>• Vælg ekstra varer med <strong>+/−</strong>, og tryk <strong>Færdig (send til bar)</strong>.</li>
+                        <li>• Baren trykker <strong>Klar</strong>, når ordren kan hentes; den bliver derefter synlig i Runner.</li>
+                        <li>• Når alle drikkevarer er serveret, trykker en tjener <strong>Drikkevarer serveret</strong>.</li>
+                        <li>• Tjenerne serverer brød og smør og derefter forretten. Den tjener, der afleverer forretten, markerer den i Runner-køen.</li>
                     </ul>
                 </div>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Mad</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Hovedret og dessert</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Tryk <strong>Bestil hovedret</strong>, når bordet er klar. Køkkenet får ordren.</li>
-                        <li>• Når Ordreansvarlig har trykket Kør på runner-siden, bliver bordet BLÅT.</li>
-                        <li>• Tryk <strong>Bestil dessert</strong>, når gæsterne er klar til det.</li>
-                        <li>• Når dessert er kørt ud, bliver bordet GRØNT.</li>
+                        <li>• Når en af jer rydder forretten, bestiller vedkommende <strong>Bestil hovedret</strong> på vej ud med opvasken.</li>
+                        <li>• Køkkenet melder maden klar. Bordkortet blinker; en tjener henter retten, serverer den og markerer afleveringen i Runner. Tjek bookingens forudbestillinger, og husk at servere vin til hovedretten, hvis der er bestilt vinmenu.</li>
+                        <li>• Når gæsterne er klar til dessert, bestiller en tjener <strong>Bestil dessert</strong>. Følg samme køkken- og Runner-flow.</li>
                     </ul>
                 </div>
 
@@ -3798,29 +3796,28 @@ const GUIDE_SECTIONS = [
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Afslutning</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
                         <li>• Tryk <strong>Afslut bord (regning skal være betalt)</strong> — først når betalingen er gennemført i baren.</li>
-                        <li>• Bordet flytter ned i "Afsluttede borde".</li>
-                        <li>• Sidder bordskiltet forkert, kan du rette nummeret direkte i bord-modalen ved at trykke på ✏️ ud for "Bord X".</li>
+                        <li>• Bordet flyttes til listen over afsluttede borde.</li>
                     </ul>
                 </div>
 
                 <div class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-                    <p class="font-bold">Genvej under rush</p>
-                    <p class="mt-1">Den blinkende prik på bordkortet betyder: maden står klar. Du kan klikke direkte på prikken for at markere, at den er bragt ud — uden at åbne bordet.</p>
+                    <p class="font-bold">Klar mad</p>
+                    <p class="mt-1">Den blinkende markering på bordkortet betyder, at en ret er klar til afhentning. Den tjener, der henter og afleverer retten, bruger Runner-køen til at se bord og ret og markere afleveringen.</p>
                 </div>
             </div>`,
 	},
 	{
 		id: "ordre",
-		label: "👨‍🍳 Ordreansvarlig",
+		label: "🧭 Ordreflow",
 		html: `
             <div class="space-y-4">
-                <p class="text-sm font-bold text-sky-700">Styrer køkkenet, fordeler arbejdet og opdaterer status i appen.</p>
+                <p class="text-sm font-bold text-sky-700">Ordrer sendes videre mellem bord, bar/køkken og Runner direkte i appen.</p>
 
                 <div>
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Køkken (👨‍🍳 fanen)</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
                         <li>• Køkkenet får automatisk hovedret- og dessert-ordrer, når tjenerne trykker Bestil.</li>
-                        <li>• Når en ret er færdig, trykker køkkenet <strong>Ready</strong>. Så får runnerne besked via dig.</li>
+                        <li>• Når en ret er færdig, trykker køkkenet <strong>Ready</strong>. Ordren vises derefter automatisk i Runner.</li>
                         <li>• Øverst i køkkenvisningen kan du se, hvor mange <strong>pax der mangler</strong> af hver ret, og hvor længe hver ordre har ventet (farveskift ved 10 og 20 min).</li>
                     </ul>
                 </div>
@@ -3828,25 +3825,24 @@ const GUIDE_SECTIONS = [
                 <div>
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Runner (🏃 fanen)</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Her ser du alt, hvad der står klar til at blive båret ud — både fra køkken og bar.</li>
+                        <li>• Her ser I alt, hvad der står klar til at blive hentet og serveret — både fra køkken og bar.</li>
                         <li>• Øverst i Runner-visningen kan du filtrere mellem <strong>Alle</strong>, <strong>🍽️ Mad</strong> og <strong>🍹 Drikkevarer</strong> — så du hurtigt kan se, hvad der mangler at blive båret ud af hver slags.</li>
-                        <li>• <strong>Fordel arbejdet:</strong> peg på et kort og sig til en runner: <em>"Lokale, bord nr og antal pax"</em>.</li>
-                        <li>• Når runneren har bekræftet, at retten er bragt ud, trykker <strong>du</strong> <em>Kør</em> på kortet. Det opdaterer bordets status med det samme.</li>
+                        <li>• Runner-kortet viser bord, ret og eventuelle noter. Tjenerne fordeler selv, hvem der tager hver ordre.</li>
+                        <li>• Den tjener, der afleverer maden eller drikkevarerne ved bordet, trykker <strong>Kør</strong>. Bordets status opdateres automatisk.</li>
                     </ul>
                 </div>
 
                 <div>
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Forret — særligt ansvar</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Forretter laves <strong>samlet i køkkenet</strong>, ikke pr. bord.</li>
-                        <li>• Sørg for at køkkenet har overblik over, hvor mange der mangler.</li>
-                        <li>• Tælleren "Forret mangler" i køkkenvisningen viser, hvor mange kuverter der endnu ikke er serveret.</li>
+                        <li>• Når en tjener markerer drikkevarerne serveret, oprettes forretten i Runner.</li>
+                        <li>• Tjenerne serverer først brød og smør og derefter forret; den, der afleverer forretten, markerer den i Runner.</li>
                     </ul>
                 </div>
 
                 <div class="rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-200">
-                    <p class="font-bold">Du er appens "kaptajn" under rush</p>
-                    <p class="mt-1">Tjenerne bestiller maden, køkkenet laver den — men det er dig, der sørger for at runnerne får besked, og at status bliver trykket korrekt ind.</p>
+                    <p class="font-bold">En person kan dække flere funktioner</p>
+                    <p class="mt-1">Hvis bemandingen tillader det, kan en medarbejder stå for baren. Brug fanerne til at følge køerne og undgå, at en ordre bliver overset.</p>
                 </div>
             </div>`,
 	},
@@ -3871,16 +3867,15 @@ const GUIDE_SECTIONS = [
                     <ol class="space-y-1.5 text-sm text-slate-700">
                         <li><strong>1.</strong> Find bordets kort i køen.</li>
                         <li><strong>2.</strong> Tryk <strong>Ready</strong> på den ret, der er klar.</li>
-                        <li><strong>3.</strong> Ordren flytter til Runner-fanen, hvor Ordreansvarlig sender en runner.</li>
+                        <li><strong>3.</strong> Ordren flytter automatisk til Runner-fanen, hvor en tjener kan hente den.</li>
                     </ol>
                 </div>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Forret — samlet produktion</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Forret</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Forretter laves <strong>samlet</strong>, ikke som enkelte bord-ordrer.</li>
-                        <li>• Tælleren <strong>"Forret mangler"</strong> øverst i køkkenvisningen viser, hvor mange kuverter der endnu ikke er serveret for det valgte hold.</li>
-                        <li>• Tjek tælleren med jævne mellemrum — den falder, efterhånden som tjenerne trykker "Forret serveret".</li>
+                        <li>• Forretten sendes til Runner, når tjeneren markerer drikkevarerne serveret.</li>
+                        <li>• Tjeneren serverer først brød og smør og derefter forretten. Markér forretten serveret i Runner, når den er afleveret.</li>
                     </ul>
                 </div>
 
@@ -3894,8 +3889,8 @@ const GUIDE_SECTIONS = [
                 </div>
 
                 <div class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-                    <p class="font-bold">Dagens samlede pax</p>
-                    <p class="mt-1">Øverst i køkkenvisningen står dagens samlede antal kuverter — både klassisk og pescetar — så I kan planlægge produktionen på tværs af alle hold.</p>
+                    <p class="font-bold">Paxoversigt</p>
+                    <p class="mt-1">Brug køkkenvisningens ordre- og paxoversigter til at planlægge produktionen for de aktive tidsfaner.</p>
                 </div>
 
                 <div class="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">
@@ -3906,23 +3901,23 @@ const GUIDE_SECTIONS = [
 	},
 	{
 		id: "runner",
-		label: "🏃 Runner",
+		label: "🏃 Runner-kø",
 		html: `
             <div class="space-y-4">
-                <p class="text-sm font-bold text-violet-700">Løber med mad og drikkevarer ud til bordene.</p>
+                <p class="text-sm font-bold text-violet-700">Runner er appens fælles kø over mad og drikkevarer, der er klar til at blive hentet. Tjenerne deles om afhentning, servering og opdatering.</p>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Din arbejdsdag</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Brug Runner-køen</h3>
                     <ol class="space-y-1.5 text-sm text-slate-700">
-                        <li><strong>1.</strong> Få besked fra Ordreansvarlig: <em>"Lokale, bord nr og antal pax"</em>.</li>
-                        <li><strong>2.</strong> Hent retten/drikkevaren i køkkenet eller baren.</li>
-                        <li><strong>3.</strong> Bær den ud til bordet og sæt den på bordet.</li>
-                        <li><strong>4.</strong> Gå tilbage til Ordreansvarlig og bekræft, at det er bragt ud.</li>
+                        <li><strong>1.</strong> Tjek Runner-fanen, når du eller en kollega skal hente en klar ordre.</li>
+                        <li><strong>2.</strong> Den tjener, der tager ordren, henter den i køkkenet eller baren.</li>
+                        <li><strong>3.</strong> Kontrollér bord og eventuelle noter, og aflever ordren ved bordet.</li>
+                        <li><strong>4.</strong> Tryk <strong>Kør</strong> på Runner-kortet, når ordren er afleveret. Bordets status opdateres automatisk.</li>
                     </ol>
                 </div>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Farvekoderne på runner-kortene</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Farvekoder på kortene</h3>
                     <div class="space-y-1.5 text-sm">
                         <p><span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">GUL</span> = forret</p>
                         <p><span class="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">BLÅ</span> = hovedret</p>
@@ -3931,17 +3926,9 @@ const GUIDE_SECTIONS = [
                     </div>
                 </div>
 
-                <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Afrydning</h3>
-                    <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Når et bord er færdige med at spise dessert, kan det ryddes.</li>
-                        <li>• Afrydningen er ikke en handling i appen — men sig til tjeneren, når bordet er tomt, så det kan afsluttes.</li>
-                    </ul>
-                </div>
-
                 <div class="rounded-xl bg-violet-50 p-3 text-sm text-violet-900 ring-1 ring-violet-200">
-                    <p class="font-bold">Du skal ikke trykke på appen</p>
-                    <p class="mt-1">Ordreansvarlig styrer appen, mens du og de andre runnere fysisk bærer maden ud. Bekræft mundtligt, når retten er sat på bordet.</p>
+                    <p class="font-bold">Runner er en funktion, ikke en særskilt rolle</p>
+                    <p class="mt-1">Alle tjenere kan hente fra køen. Den, der afleverer maden eller drikkevarerne, trykker <strong>Kør</strong>.</p>
                 </div>
             </div>`,
 	},
@@ -3950,13 +3937,13 @@ const GUIDE_SECTIONS = [
 		label: "🍹 Bar",
 		html: `
             <div class="space-y-4">
-                <p class="text-sm font-bold text-violet-700">Ansvarlig for alle drikkevarer — både før og under rushet.</p>
+                <p class="text-sm font-bold text-violet-700">Hvis bemandingen tillader det, kan en medarbejder håndtere barens ordre-kø.</p>
 
                 <div>
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Før rush</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• Lav velkomstdrinks <strong>på forhånd</strong> baseret på dagens samlede antal gæster.</li>
-                        <li>• I toppen af Bar-fanen står den samlede oversigt: hvor mange velkomstdrinks, vinmenu og vin/pescetar der er booket for det valgte hold.</li>
+                        <li>• Brug oversigten over forudbestilte drikkevarer til at planlægge, og vær opmærksom på vinmenu og eventuelle særlige ønsker.</li>
+                        <li>• Undgå at registrere forudbestilte varer igen som ekstra bestillinger.</li>
                     </ul>
                 </div>
 
@@ -3966,15 +3953,15 @@ const GUIDE_SECTIONS = [
                         <li><strong>1.</strong> Tjeneren sender en drikkevare-ordre fra bordet.</li>
                         <li><strong>2.</strong> Den lander i <strong>🍹 Bar</strong>-fanen.</li>
                         <li><strong>3.</strong> Tryk <strong>Klar</strong>, når drikkevaren er lavet.</li>
-                        <li><strong>4.</strong> Ordren flytter automatisk til Runner-fanen, hvor Ordreansvarlig sender en runner.</li>
+                        <li><strong>4.</strong> Ordren flytter automatisk til Runner-fanen, hvor en tjener kan hente den.</li>
                     </ol>
                 </div>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Hvad baren IKKE skal gøre</h3>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Forudbestilte og ekstra drikkevarer</h3>
                     <ul class="space-y-1.5 text-sm text-slate-700">
-                        <li>• <strong>Velkomstdrinks</strong> står ikke i bar-køen — tjeneren henter dem selv og markerer "Drikkevarer serveret" på bordet.</li>
-                        <li>• <strong>Vinmenu</strong> (forudbestilt) står heller ikke i køen — den skænkes ved bordet af tjeneren.</li>
+                        <li>• Forudbestilte drikkevarer fremgår af bordets bookingoplysninger; de skal tages med i serveringen.</li>
+                        <li>• Ekstra drikkevarer, som tjeneren bestiller fra bordet, vises i Bar-køen.</li>
                     </ul>
                 </div>
 
@@ -4003,22 +3990,20 @@ const GUIDE_SECTIONS = [
             <div class="space-y-4">
                 <h3 class="mb-2 font-display text-xl font-bold text-slate-900">Ekstra drikkevarer</h3>
                 <ol class="space-y-1.5 text-sm text-slate-700">
-                    <li><strong>1.</strong> Tjener trykker <em>+ Tilføj drikkevarer</em> på bordet.</li>
-                    <li><strong>2.</strong> Vælger varer med <strong>+/−</strong>.</li>
-                    <li><strong>3.</strong> Tjener trykker <em>Færdig (send til bar)</em>.</li>
-                    <li><strong>4.</strong> Bar ser ordren på 🍹 Bar og trykker <em>Klar</em>.</li>
-                    <li><strong>5.</strong> Ordren flytter til runneren.</li>
-                    <li><strong>6.</strong> Ordreansvarlig sender en runner ud og trykker <em>Kør</em>.</li>
+                    <li><strong>1.</strong> Tjeneren åbner bordet, vælger <em>+ Tilføj drikkevarer</em>, justerer antal og trykker <em>Færdig (send til bar)</em>.</li>
+                    <li><strong>2.</strong> Baren laver ordren og trykker <em>Klar</em>, når den er klar til afhentning.</li>
+                    <li><strong>3.</strong> Ordren vises automatisk i Runner.</li>
+                    <li><strong>4.</strong> En tjener henter ordren, afleverer den ved bordet og trykker <em>Kør</em> i Runner.</li>
                 </ol>
 
                 <div class="rounded-xl bg-slate-100 p-3 text-sm text-slate-700">
                     <p class="font-bold">Vigtigt</p>
-                    <p class="mt-1">Baren får kun ét samlet signal pr. vare. Retter tjeneren antallet ned, trækkes barens ordrer tilsvarende ned ved Færdig. Retter tjeneren op igen, oprettes en ny ordre.</p>
+                    <p class="mt-1">Når baren trykker <strong>Klar</strong>, flyttes ordren automatisk til Runner. Den tjener, der afleverer ordren ved bordet, trykker <strong>Kør</strong>.</p>
                 </div>
 
                 <div class="rounded-xl bg-rose-50 p-3 text-sm text-rose-900 ring-1 ring-rose-200">
                     <p class="font-bold">Særregel — velkomstdrinks og vinmenu</p>
-                    <p class="mt-1">Velkomstdrinks laves <strong>på forhånd</strong> af baren, men står ikke i køen. Vinmenu skænkes ved bordet af tjeneren. Kun ekstra drikkevarer (sodavand, øl, kaffe osv.) går gennem bar-køen.</p>
+                    <p class="mt-1">Forudbestilte drikkevarer, fx vinmenu, skal fremgå af bordets bookingoplysninger og serveres uden at blive bestilt en gang til. Kun ekstra drikkevarer går gennem bar-køen.</p>
                 </div>
             </div>`,
 	},
@@ -4029,7 +4014,7 @@ const GUIDE_SECTIONS = [
             <div class="space-y-4">
                 <h3 class="mb-2 font-display text-xl font-bold text-slate-900">Gæster uden reservation</h3>
                 <p class="text-sm text-slate-600">
-                    Kommer der gæster uden en reservation, opretter vært et walk-in bord. Bordet opfører sig herefter som alle andre borde — det kommer blot ind i systemet uden om importen.
+                    Kommer der gæster uden reservation, opretter værten et walk-in fra reservationslisten. Tidspunktet kan indtastes frit og behøver ikke være et af importens tidspunkter.
                 </p>
 
                 <div>
@@ -4037,8 +4022,8 @@ const GUIDE_SECTIONS = [
                     <ol class="space-y-1.5 text-sm text-slate-700">
                         <li><strong>1.</strong> Åbn <strong>📅 Find en reservation</strong>.</li>
                         <li><strong>2.</strong> Tryk <strong>+ Tilføj walk-in</strong> øverst i modalen.</li>
-                        <li><strong>3.</strong> Vælg <strong>hold</strong> (fx 17:30).</li>
-                        <li><strong>4.</strong> Vælg <strong>bord</strong> i dropdown'en — kun ledige borde vises, grupperet pr. lokale, med bordskilt-nummer og maks pax.</li>
+                        <li><strong>3.</strong> Indtast gæsternes <strong>tidspunkt</strong> i 24-timers format, fx 18:15.</li>
+                        <li><strong>4.</strong> Vælg bordet, hvis gæsterne skal knyttes til et bestemt bord.</li>
                         <li><strong>5.</strong> Skriv et <strong>navn</strong> — det bruges til at finde bordet ved betaling.</li>
                         <li><strong>6.</strong> Indtast <strong>antal gæster</strong>, evt. hvor mange der er pescetarer, og forudbestilte drikkevarer (velkomstdrink, vinmenu, vin/pescetar).</li>
                         <li><strong>7.</strong> Skriv evt. en note.</li>
@@ -4047,13 +4032,8 @@ const GUIDE_SECTIONS = [
                 </div>
 
                 <div>
-                    <h3 class="mb-2 text-sm font-bold text-slate-800">Kombinerede borde (fx 101+102)</h3>
-                    <p class="text-sm text-slate-700">Nogle borde kan slås sammen til et større bord. De vises som ét samlet valg i dropdown'en ("Bord 101 + 102 · maks 4 pax (sammenslået)"), men <strong>kun hvis begge enkeltborde er ledige</strong>. Er blot ét af dem optaget, forsvinder det kombinerede valg, og de enkelte borde kan heller ikke vælges.</p>
-                </div>
-
-                <div class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
-                    <p class="font-bold">Bordet starter som "Ankommet"</p>
-                    <p class="mt-1">Gæsterne er jo allerede til stede, så bordet markeres automatisk som ankommet. Tjenerne kan straks begynde at tage imod bestillinger.</p>
+                    <h3 class="mb-2 text-sm font-bold text-slate-800">Efter oprettelse</h3>
+                    <p class="text-sm text-slate-700">Markér gæsterne ankommet i reservationslisten, og før dem til bordet. Derefter følger bordet samme drikkevare-, mad- og betalingsflow som øvrige borde.</p>
                 </div>
 
                 <div>
@@ -4063,7 +4043,7 @@ const GUIDE_SECTIONS = [
 
                 <div>
                     <h3 class="mb-2 text-sm font-bold text-slate-800">Ved import af reservationer</h3>
-                    <p class="text-sm text-slate-700">Hvis en importeret reservation rammer et bordnummer, der allerede er et walk-in på samme hold, spørger appen om walk-in'en skal overskrives eller bevares. Vælger du at bevare, springes den importerede reservation over, og du får en besked om det.</p>
+                    <p class="text-sm text-slate-700">Tjek bord og tidspunkt, inden du gemmer walk-in'en. Borde og standardtider kommer fra dagens import, men walk-in-tidspunktet kan indtastes frit.</p>
                 </div>
             </div>`,
 	},
@@ -4073,8 +4053,8 @@ const GUIDE_SECTIONS = [
 		html: `
             <div class="space-y-4">
                 <div>
-                    <h3 class="mb-1 text-sm font-bold text-slate-800">1. Forret — særligt flow</h3>
-                    <p class="text-sm text-slate-700">Forretter laves samlet i køkkenet, ikke pr. bord. Runneren får automatisk besked, når tjeneren har trykket "Drikkevarer serveret".</p>
+                    <h3 class="mb-1 text-sm font-bold text-slate-800">1. Forret og drikkevarer</h3>
+                    <p class="text-sm text-slate-700">Forudbestilte drikkevarer tjekkes på bordet, så de ikke bestilles dobbelt. Når alle drikkevarer er serveret, trykker tjeneren "Drikkevarer serveret"; derefter serveres brød og smør og så forret. Forretten ligger i Runner.</p>
                 </div>
 
                 <div>
@@ -4084,27 +4064,27 @@ const GUIDE_SECTIONS = [
 
                 <div>
                     <h3 class="mb-1 text-sm font-bold text-slate-800">3. Hvis en køkken- eller bar-ordre aldrig bliver trykket</h3>
-                    <p class="text-sm text-slate-700">Ordren bliver liggende i køen. Hold-fanebladene i topen blinker rødt, hvis der er ventende ordrer på et hold, du ikke selv kigger på.</p>
+                    <p class="text-sm text-slate-700">En ordre, der ikke er markeret færdig, bliver liggende i sin kø. Tjek Bar, Køkken og Runner, hvis en bestilling mangler.</p>
                 </div>
 
                 <div>
                     <h3 class="mb-1 text-sm font-bold text-slate-800">4. Hvis tjeneren selv tager drikkevarer</h3>
-                    <p class="text-sm text-slate-700">Tryk <strong>Drikkevarer serveret</strong> i bordets modal. Alle ventende bar- og runner-ordrer for bordet ryddes automatisk.</p>
+                    <p class="text-sm text-slate-700">Brug kun <strong>Drikkevarer serveret</strong>, når alle drikkevarer faktisk er serveret. Det afslutter barens ventende ordrer for bordet og starter forret-flowet.</p>
                 </div>
 
                 <div>
                     <h3 class="mb-1 text-sm font-bold text-slate-800">5. Noter</h3>
-                    <p class="text-sm text-slate-700">Start noten med hvem den er til: <strong>Tjener</strong>, <strong>Køkken</strong>, <strong>Bar</strong> eller <strong>Runner</strong>. Fx "Køkken: glutenallergi" eller "Bar: ekstra is". Noten vises på bordet, i køkkenet, i baren og hos runneren.</p>
+                    <p class="text-sm text-slate-700">Skriv relevante allergier eller ønsker i noten, og angiv gerne hvem den er til, fx "Køkken: glutenallergi". Noter følger bordets ordrer.</p>
                 </div>
 
                 <div>
                     <h3 class="mb-1 text-sm font-bold text-slate-800">6. Nulstilling af en dag</h3>
-                    <p class="text-sm text-slate-700"><strong>Nulstil status (alle borde)</strong> i Opsætning rydder status, timere, ekstra drikkevarer, noter og alle køer. Brug den kun, når dagen er slut eller ved fejlstart.</p>
+                    <p class="text-sm text-slate-700"><strong>Nulstil status (alle borde)</strong> i Opsætning nulstiller bordstatus og køer. Brug funktionen varsomt, fx ved dagens afslutning.</p>
                 </div>
 
                 <div>
-                    <h3 class="mb-1 text-sm font-bold text-slate-800">7. Walk-ins og import</h3>
-                    <p class="text-sm text-slate-700">Ved import af reservationer kan en importeret reservation ramme samme bordnummer og hold som et walk-in bord. Appen spørger, om walk-in'en skal overskrives eller bevares, og giver besked hvis en reservation blev sprunget over.</p>
+                    <h3 class="mb-1 text-sm font-bold text-slate-800">7. Tidsfaner</h3>
+                    <p class="text-sm text-slate-700">Tidsfanerne og deres intervaller styres i Opsætning → Tider. En walk-in kan have et selvindtastet tidspunkt, også selvom tidspunktet ikke kom med i dagens import.</p>
                 </div>
             </div>`,
 	},
@@ -4126,15 +4106,16 @@ const GUIDE_SECTIONS = [
                         <tbody class="divide-y divide-slate-100">
                             <tr><td class="px-3 py-2">Markér gæst ankommet</td><td class="px-3 py-2 font-bold">Vært</td><td class="px-3 py-2">📅 Find en reservation</td></tr>
                             <tr><td class="px-3 py-2">Opret walk-in bord</td><td class="px-3 py-2 font-bold">Vært</td><td class="px-3 py-2">📅 Find en reservation → + Tilføj walk-in</td></tr>
-                            <tr><td class="px-3 py-2">Server velkomstdrink</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → bordet</td></tr>
-                            <tr><td class="px-3 py-2">Tilføj ekstra drikkevarer</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → bordet</td></tr>
+                            <tr><td class="px-3 py-2">Kontrollér forudbestilte drikkevarer</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → bordet</td></tr>
+                            <tr><td class="px-3 py-2">Bestil ekstra drikkevarer</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → + Tilføj drikkevarer</td></tr>
+                            <tr><td class="px-3 py-2">Markér drikkevarer serveret</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → Drikkevarer serveret</td></tr>
                             <tr><td class="px-3 py-2">Lav drikkevare færdig</td><td class="px-3 py-2 font-bold">Bar</td><td class="px-3 py-2">🍹 Bar → Klar</td></tr>
+                            <tr><td class="px-3 py-2">Hent og markér forret afleveret</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🏃 Runner → Kør</td></tr>
                             <tr><td class="px-3 py-2">Bestil hovedret</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → bordet</td></tr>
                             <tr><td class="px-3 py-2">Lav mad færdig</td><td class="px-3 py-2 font-bold">Køkken</td><td class="px-3 py-2">👨‍🍳 Køkken → Ready</td></tr>
-                            <tr><td class="px-3 py-2">Tryk "Kør" på runner-siden</td><td class="px-3 py-2 font-bold">Ordreansvarlig</td><td class="px-3 py-2">🏃 Runner → Kør</td></tr>
+                            <tr><td class="px-3 py-2">Hent og markér ordre afleveret</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🏃 Runner → Kør</td></tr>
                             <tr><td class="px-3 py-2">Bestil dessert</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → bordet</td></tr>
-                            <tr><td class="px-3 py-2">Afslut bord</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → bordet</td></tr>
-                            <tr><td class="px-3 py-2">Nulstil dag</td><td class="px-3 py-2 font-bold">Ordreansvarlig</td><td class="px-3 py-2">⚙️ Opsætning</td></tr>
+                            <tr><td class="px-3 py-2">Afslut bord efter betaling</td><td class="px-3 py-2 font-bold">Tjener</td><td class="px-3 py-2">🍽️ Borde → Afslut bord</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -4621,6 +4602,7 @@ setInterval(() => {
 	}
 	renderTimeSlotTabs();
 	renderTables();
+	renderTablePaxSummary();
 	if (activeView === "kitchen") renderKitchen();
 	if (activeView === "bar") renderBar();
 	if (activeView === "runner") renderRunner();
@@ -4663,6 +4645,7 @@ if (hasFirebaseConfig) {
 			if (!hasSavedViewGroups) viewGroups = autoViewGroups(timeSlots);
 			renderTimeSlotTabs();
 			renderTables();
+			renderTablePaxSummary();
 			if (!settingsModal.classList.contains("hidden")) renderSettingsViewGroups();
 		});
 
