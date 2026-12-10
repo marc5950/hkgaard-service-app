@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-		<title>Hestkøbgaard | Dining Week</title>
+		<title>Hestkøbgaard | Service App</title>
 		<link href="main.css" rel="stylesheet" />
 		<link href="styles.css" rel="stylesheet" />
 		<script>
@@ -20,7 +20,7 @@
 			<header class="mb-6 flex flex-col gap-3 border-b border-slate-200 pb-4 sm:mb-8 sm:pb-6">
 				<div class="flex items-center justify-between gap-3">
 					<div class="min-w-0">
-						<p class="text-[10px] font-bold uppercase tracking-[.25em] text-rose-700 sm:text-xs sm:tracking-[.28em]">Dining Week</p>
+						<p class="text-[10px] font-bold uppercase tracking-[.25em] text-rose-700 sm:text-xs sm:tracking-[.28em]">Service App</p>
 						<h1 class="font-display truncate text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl md:text-4xl">Hestkøbgaard</h1>
 					</div>
 					<div class="flex shrink-0 items-center gap-2">
@@ -424,24 +424,40 @@
 						</div>
 						<div class="border-t border-slate-200 pt-3">
 							<p class="mb-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">Lokaler</p>
-						<div id="roomSettingsRows" class="space-y-1.5"></div>
-						<button
-							id="addRoom"
-							class="inline-flex rounded-lg border-2 border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
-							+ Tilføj lokale
-						</button>
+							<div id="roomSettingsRows" class="space-y-1.5"></div>
+							<button
+								id="addRoom"
+								class="inline-flex rounded-lg border-2 border-dashed border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
+								+ Tilføj lokale
+							</button>
 						</div>
 					</div>
 					<div id="settingsTabTider" class="hidden space-y-3">
 						<div>
 							<h3 class="text-sm font-bold text-slate-800">Tider / hold</h3>
-							<p class="mt-1 text-xs text-slate-500">Definér de faner der vises øverst i bordoversigten. Hver fane dækker et tidsinterval — alle borde med en bookingtid i intervallet vises på fanen.</p>
+							<p class="mt-1 text-xs text-slate-500">
+								Definér de faner der vises øverst i bordoversigten. Hver fane dækker et tidsinterval — alle borde med en bookingtid i intervallet
+								vises på fanen.
+							</p>
 						</div>
-						<div id="settingsViewGroupWarnings" class="hidden space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900" role="status"></div>
+						<div
+							id="settingsViewGroupWarnings"
+							class="hidden space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+							role="status"></div>
 						<div id="settingsViewGroups" class="max-h-80 space-y-2 overflow-y-auto pr-1"></div>
 						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-							<button id="addViewGroup" type="button" class="rounded-lg border-2 border-dashed border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50">+ Tilføj tidsinterval</button>
-							<button id="autoCreateViewGroups" type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50">Auto-opret fra tidspunkter</button>
+							<button
+								id="addViewGroup"
+								type="button"
+								class="rounded-lg border-2 border-dashed border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50">
+								+ Tilføj tidsinterval
+							</button>
+							<button
+								id="autoCreateViewGroups"
+								type="button"
+								class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50">
+								Auto-opret fra tidspunkter
+							</button>
 						</div>
 					</div>
 					<div id="settingsTabPax" class="hidden space-y-3">
@@ -464,7 +480,7 @@
 					</div>
 					<div id="settingsTabSelskaber" class="hidden space-y-3">
 						<p class="text-sm text-slate-500">
-							Et selskab reserverer hele lokalet på en specifik dato og et tidsrum. Dining Week-borde i lokalet skjules for de berørte hold.
+							Et selskab reserverer hele lokalet på en specifik dato og et tidsrum. Normale borde i lokalet skjules for de berørte hold.
 						</p>
 						<button
 							id="addRoomReservation"
@@ -765,11 +781,18 @@
 						<select
 							id="walkInTable"
 							class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"></select>
-						<input id="walkInNewTableNumber" type="text" class="mt-2 hidden w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" placeholder="Indtast nyt bordnummer" aria-label="Nyt bordnummer" />
+						<input
+							id="walkInNewTableNumber"
+							type="text"
+							class="mt-2 hidden w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"
+							placeholder="Indtast nyt bordnummer"
+							aria-label="Nyt bordnummer" />
 					</div>
 					<div>
 						<label for="walkInRoom" class="mb-1 block text-xs font-bold text-slate-700">Lokale (valgfrit)</label>
-						<select id="walkInRoom" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"></select>
+						<select
+							id="walkInRoom"
+							class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100"></select>
 					</div>
 					<div>
 						<label for="walkInName" class="mb-1 block text-xs font-bold text-slate-700">Navn</label>
@@ -905,7 +928,9 @@ Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. "tim
   }
 }</pre
 					>
-					<p class="text-sm font-bold text-emerald-700">Importer reservationer. Tider oprettes automatisk — faner og tidsintervaller sættes i Opsætning → Tider.</p>
+					<p class="text-sm font-bold text-emerald-700">
+						Importer reservationer. Tider oprettes automatisk — faner og tidsintervaller sættes i Opsætning → Tider.
+					</p>
 					<p class="text-xs text-slate-500">Fanen "Tider" (Opsætning → Tider) styrer, hvilke tidsintervaller der vises i bordoversigten.</p>
 					<textarea
 						id="importJson"
