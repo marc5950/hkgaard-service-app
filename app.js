@@ -269,6 +269,7 @@ const mainMissingTilvalg3Wrap = document.querySelector("#mainMissingTilvalg3Wrap
 const kitchenTilvalgSummary = document.querySelector("#kitchenTilvalgSummary");
 const dessertMissing = document.querySelector("#dessertMissing");
 const dayTotalPax = document.querySelector("#dayTotalPax");
+const menuPaxWarning = document.querySelector("#menuPaxWarning");
 
 const barView = document.querySelector("#barView");
 const barToggle = document.querySelector("#barToggle");
@@ -2442,7 +2443,23 @@ function sumTablePax(tableList, predicate) {
 	);
 }
 
-function getEnabledDayPaxSummary(totals) {
+function sumTableGuests(tableList, predicate) {
+	return tableList.filter(predicate).reduce((total, table) => total + toQuantity(table.guests), 0);
+}
+
+function getMenuPaxConflicts(tableEntries) {
+	return tableEntries
+		.map(({ tableId, table }) => {
+			const menuQuantity =
+				(isFeatureEnabled("pescetarian") ? toQuantity(table.extras?.pescetarianQuantity) : 0) +
+				(isFeatureEnabled("vegetarian") ? toQuantity(table.extras?.vegetarianQuantity) : 0) +
+				(isFeatureEnabled("children") ? toQuantity(table.extras?.childrenQuantity) : 0);
+			return { tableId, table, overBy: menuQuantity - toQuantity(table.guests) };
+		})
+		.filter(({ overBy }) => overBy > 0);
+}
+
+function getEnabledDayPaxSummary(totals, totalGuests) {
 	const parts = [`${totals.classic} klassisk`];
 	let totalPax = totals.classic;
 	if (isFeatureEnabled("pescetarian")) {
@@ -2457,18 +2474,16 @@ function getEnabledDayPaxSummary(totals) {
 		parts.push(`${totals.children} børn`);
 		totalPax += totals.children;
 	}
-	return { totalPax, parts };
+	return { totalPax: Math.min(toQuantity(totalGuests), totalPax), parts };
 }
 
 function renderKitchenSummary() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const slotTables = viewSlots.flatMap((slotK) => Object.values(tables[slotK] || {})).filter((table) => !table.completedAt);
 
-	const starterTotals = sumTablePax(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.starter_served);
 	const mainTotals = sumTablePax(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.main_ready);
-	const dessertTotals = sumTablePax(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.dessert_ready);
 
-	starterMissing.textContent = `${starterTotals.classic + starterTotals.pescetarian + starterTotals.vegetarian + starterTotals.children} pax`;
+	starterMissing.textContent = `${sumTableGuests(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.starter_served)} pax`;
 	mainMissingClassic.textContent = `${mainTotals.classic} klassisk`;
 	mainMissingPescetarianWrap.classList.toggle("hidden", !isFeatureEnabled("pescetarian"));
 	mainMissingVegetarianWrap.classList.toggle("hidden", !isFeatureEnabled("vegetarian"));
@@ -2488,12 +2503,30 @@ function renderKitchenSummary() {
 	mainMissingTilvalg2Wrap.classList.toggle("hidden", !isFeatureEnabled("tilvalg2"));
 	mainMissingTilvalg3Wrap.classList.toggle("hidden", !isFeatureEnabled("tilvalg3"));
 	kitchenTilvalgSummary.classList.toggle("hidden", !["tilvalg1", "tilvalg2", "tilvalg3"].some((key) => isFeatureEnabled(key)));
-	dessertMissing.textContent = `${dessertTotals.classic + dessertTotals.pescetarian + dessertTotals.vegetarian + dessertTotals.children} pax`;
+	dessertMissing.textContent = `${sumTableGuests(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.dessert_ready)} pax`;
 
-	const dayTables = timeSlots.flatMap((slot) => Object.values(tables[slotKey(slot)] || {}));
+	const dayTableEntries = timeSlots.flatMap((slot) =>
+		Object.entries(tables[slotKey(slot)] || {}).map(([tableId, table]) => ({ tableId, table })),
+	);
+	const dayTables = dayTableEntries.map(({ table }) => table);
 	const dayTotal = sumTablePax(dayTables, () => true);
-	const { totalPax, parts } = getEnabledDayPaxSummary(dayTotal);
+	const totalGuests = sumTableGuests(dayTables, () => true);
+	const { totalPax, parts } = getEnabledDayPaxSummary(dayTotal, totalGuests);
 	dayTotalPax.textContent = `${totalPax} pax (${parts.join(" · ")})`;
+
+	const conflicts = getMenuPaxConflicts(dayTableEntries);
+	menuPaxWarning.classList.toggle("hidden", conflicts.length === 0);
+	if (conflicts.length) {
+		const overBy = conflicts.reduce((total, conflict) => total + conflict.overBy, 0);
+		const conflictLabels = conflicts.map(({ tableId, table, overBy: tableOverBy }) => {
+			const label = formatTableLabel(tableId);
+			const detail = label === "Intet bordnr." ? `${label} (${table.name || tableId})` : label;
+			return `${detail} +${tableOverBy}`;
+		});
+		menuPaxWarning.textContent = `Menuvalg overstiger pax på ${conflicts.length} ${conflicts.length === 1 ? "bord" : "borde"} (${overBy} i alt): ${conflictLabels.join(", ")}. Ret menutallene i booking.`;
+	} else {
+		menuPaxWarning.textContent = "";
+	}
 }
 
 function renderKitchen() {
