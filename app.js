@@ -1796,7 +1796,7 @@ function switchSettingsTab(tabId) {
 async function resetAllTables() {
 	if (
 		!confirm(
-			"Nulstil status til 'Ikke ankommet' for ALLE borde på ALLE hold? Menuvalg, ekstra drikkevarer, timere og alle køer ryddes. Noter på borde bevares.",
+			"Nulstil status til 'Ikke ankommet' for ALLE borde på ALLE hold? Status, timere, ekstra drikkevarer og alle køer ryddes. Menuvalg og noter på borde bevares.",
 		)
 	)
 		return;
@@ -1811,7 +1811,7 @@ async function resetAllTables() {
 					seatedAt: null,
 					readySince: null,
 					completedAt: null,
-					extras: { ...emptyTable.extras, drinks: {} },
+					extras: { ...(table.extras || emptyTable.extras), drinks: {} },
 				},
 			]),
 		);
@@ -1827,7 +1827,7 @@ async function resetAllTables() {
 		renderKitchen();
 		renderBar();
 		renderRunner();
-		settingsMessage.textContent = "Menuvalg, drikkevarer, status og køer nulstillet for alle borde (noter bevaret)";
+		settingsMessage.textContent = "Status, drikkevarer og køer nulstillet for alle borde (menuvalg og noter bevaret)";
 	} catch (error) {
 		console.error(error);
 		settingsMessage.textContent = "Kunne ikke nulstille bordene.";
