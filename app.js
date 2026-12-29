@@ -25,6 +25,46 @@ let tables = {};
 let tableNumbers = {};
 let tableRooms = {};
 let settingsRooms = [];
+const defaultMenuFeatures = {
+	pescetarian: true,
+	vegetarian: true,
+	children: true,
+	welcomeDrink: true,
+	wine: true,
+	pescetarianWine: true,
+	tilvalg1: true,
+	tilvalg2: true,
+	tilvalg3: true,
+};
+let menuFeatures = { ...defaultMenuFeatures };
+
+const menuFeatureLabels = {
+	pescetarian: "Pescetar menu",
+	vegetarian: "Vegetar menu",
+	children: "Børnemenu",
+	welcomeDrink: "Velkomstdrink",
+	wine: "Vinmenu",
+	pescetarianWine: "Vinmenu til pescetar",
+	tilvalg1: "Tilvalg 1",
+	tilvalg2: "Tilvalg 2",
+	tilvalg3: "Tilvalg 3",
+};
+
+const menuFeatureDescriptions = {
+	pescetarian: "Vises på bordkort og tælles med i køkkenets menuoversigt.",
+	vegetarian: "Vises på bordkort og tælles med i køkkenets menuoversigt.",
+	children: "Vises på bordkort og tælles med i køkkenets menuoversigt.",
+	welcomeDrink: "Vises som badge og felt ved booking og walk-in.",
+	wine: "Vises som badge og felt ved booking og walk-in.",
+	pescetarianWine: "Vises som badge og felt ved booking og walk-in.",
+	tilvalg1: "Vises som badge og felt ved booking og walk-in.",
+	tilvalg2: "Vises som badge og felt ved booking og walk-in.",
+	tilvalg3: "Vises som badge og felt ved booking og walk-in.",
+};
+
+function isFeatureEnabled(key) {
+	return menuFeatures[key] !== false;
+}
 
 const roomColors = {
 	rose: { label: "Rød", accent: "text-rose-700", line: "bg-rose-600", nav: "bg-rose-100 text-rose-800" },
@@ -217,6 +257,9 @@ const mainMissingClassic = document.querySelector("#mainMissingClassic");
 const mainMissingPescetarian = document.querySelector("#mainMissingPescetarian");
 const mainMissingVegetarian = document.querySelector("#mainMissingVegetarian");
 const mainMissingChildren = document.querySelector("#mainMissingChildren");
+const mainMissingPescetarianWrap = document.querySelector("#mainMissingPescetarianWrap");
+const mainMissingVegetarianWrap = document.querySelector("#mainMissingVegetarianWrap");
+const mainMissingChildrenWrap = document.querySelector("#mainMissingChildrenWrap");
 const dessertMissing = document.querySelector("#dessertMissing");
 const dayTotalPax = document.querySelector("#dayTotalPax");
 
@@ -275,6 +318,8 @@ const settingsTabTider = document.querySelector("#settingsTabTider");
 const settingsTabPax = document.querySelector("#settingsTabPax");
 const settingsTabDrikkekort = document.querySelector("#settingsTabDrikkekort");
 const settingsTabSelskaber = document.querySelector("#settingsTabSelskaber");
+const settingsTabMenu = document.querySelector("#settingsTabMenu");
+const settingsMenuFeatures = document.querySelector("#settingsMenuFeatures");
 const settingsRoomReservationsList = document.querySelector("#settingsRoomReservationsList");
 
 const roomReservationModal = document.querySelector("#roomReservationModal");
@@ -555,6 +600,7 @@ function openReservationTable(key) {
 	if (targetView !== selectedSlotKey) {
 		selectedSlotKey = targetView;
 		renderTimeSlotTabs();
+		renderSettingsMenuFeatures();
 		renderTables();
 	}
 	openModal(tableId, slot);
@@ -1646,6 +1692,77 @@ function cleanupExpiredRoomReservations() {
 						   OPSÆTNING-TABS
 ---------------------------------------------------------------------------- */
 
+function renderSettingsMenuFeatures() {
+	settingsMenuFeatures.innerHTML = Object.entries(menuFeatureLabels)
+		.map(
+			([
+				key,
+				label,
+			]) => `<label for="menuFeature-${key}" class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2">
+				<span class="min-w-0">
+					<span class="block text-sm font-bold text-slate-800">${escapeHtml(label)}</span>
+					<span class="mt-0.5 block text-xs text-slate-500">${escapeHtml(menuFeatureDescriptions[key])}</span>
+				</span>
+				<input id="menuFeature-${key}" data-menu-feature="${key}" type="checkbox" class="h-5 w-5 shrink-0 accent-rose-600" ${isFeatureEnabled(key) ? "checked" : ""} />
+			</label>`,
+		)
+		.join("");
+
+	settingsMenuFeatures.querySelectorAll("[data-menu-feature]").forEach((input) => {
+		input.addEventListener("change", async () => {
+			menuFeatures = { ...menuFeatures, [input.dataset.menuFeature]: input.checked };
+			settingsMessage.textContent = "";
+			renderSettingsMenuFeatures();
+			renderTables();
+			renderKitchen();
+			renderBar();
+			renderRunner();
+			if (!walkInModal.classList.contains("hidden")) applyMenuFeaturesToWalkIn();
+			if (!modal.classList.contains("hidden")) applyMenuFeaturesToTableModal();
+
+			try {
+				const persisted = await persistMenuFeatures();
+				settingsMessage.textContent = persisted ? "Menuopsætning gemt" : "Menuopsætning ændret (demo)";
+			} catch (error) {
+				console.error("Kunne ikke gemme menuopsætningen:", error);
+				settingsMessage.textContent = "Kunne ikke gemme menuopsætningen.";
+			}
+		});
+	});
+}
+
+async function persistMenuFeatures() {
+	if (!window.database) return false;
+	await update(ref(window.database), { "settings/menuFeatures": menuFeatures });
+	return true;
+}
+
+function applyMenuFeaturesToWalkIn() {
+	const featureElements = {
+		pescetarian: ["walkInPescetarWrap", walkInPescetar],
+		vegetarian: ["walkInVegetarianWrap", walkInVegetarian],
+		children: ["walkInChildrenWrap", walkInChildren],
+		welcomeDrink: ["walkInWelcomeDrinkWrap", walkInWelcomeDrink],
+		wine: ["walkInWineWrap", walkInWine],
+		pescetarianWine: ["walkInPescWineWrap", walkInPescWine],
+		tilvalg1: ["walkInTilvalg1Wrap", walkInTilvalg1],
+		tilvalg2: ["walkInTilvalg2Wrap", walkInTilvalg2],
+		tilvalg3: ["walkInTilvalg3Wrap", walkInTilvalg3],
+	};
+
+	Object.entries(featureElements).forEach(([key, [wrapperId, input]]) => {
+		document.querySelector(`#${wrapperId}`).classList.toggle("hidden", !isFeatureEnabled(key));
+		if (!isFeatureEnabled(key)) input.value = 0;
+	});
+}
+
+function applyMenuFeaturesToTableModal() {
+	Object.keys(menuFeatureLabels).forEach((key) => {
+		document.querySelector(`#tableModalInfoFeature-${key}`)?.classList.toggle("hidden", !isFeatureEnabled(key));
+		document.querySelector(`#tableModalEditFeature-${key}`)?.classList.toggle("hidden", !isFeatureEnabled(key));
+	});
+}
+
 function renderSettingsTabs() {
 	settingsTabs.querySelectorAll("[data-settings-tab]").forEach((button) => {
 		const isActive = button.dataset.settingsTab === activeSettingsTab;
@@ -1658,6 +1775,7 @@ function renderSettingsTabs() {
 	settingsTabPax.classList.toggle("hidden", activeSettingsTab !== "pax");
 	settingsTabDrikkekort.classList.toggle("hidden", activeSettingsTab !== "drikkekort");
 	settingsTabSelskaber.classList.toggle("hidden", activeSettingsTab !== "selskaber");
+	settingsTabMenu.classList.toggle("hidden", activeSettingsTab !== "menu");
 	if (activeSettingsTab === "selskaber") renderRoomReservationsList();
 }
 
@@ -1665,12 +1783,13 @@ function switchSettingsTab(tabId) {
 	activeSettingsTab = tabId;
 	renderSettingsTabs();
 	if (tabId === "tider") renderSettingsViewGroups();
+	if (tabId === "menu") renderSettingsMenuFeatures();
 }
 
 async function resetAllTables() {
 	if (
 		!confirm(
-			"Nulstil status til 'Ikke ankommet' for ALLE borde på ALLE hold? Status, timere, ekstra drikkevarer og alle køer ryddes. Noter på borde bevares.",
+			"Nulstil status til 'Ikke ankommet' for ALLE borde på ALLE hold? Menuvalg, ekstra drikkevarer, timere og alle køer ryddes. Noter på borde bevares.",
 		)
 	)
 		return;
@@ -1685,7 +1804,7 @@ async function resetAllTables() {
 					seatedAt: null,
 					readySince: null,
 					completedAt: null,
-					extras: { ...(table.extras || {}), drinks: {} },
+					extras: { ...emptyTable.extras, drinks: {} },
 				},
 			]),
 		);
@@ -1701,7 +1820,7 @@ async function resetAllTables() {
 		renderKitchen();
 		renderBar();
 		renderRunner();
-		settingsMessage.textContent = "Status, drikkevarer og køer nulstillet for alle borde (noter bevaret)";
+		settingsMessage.textContent = "Menuvalg, drikkevarer, status og køer nulstillet for alle borde (noter bevaret)";
 	} catch (error) {
 		console.error(error);
 		settingsMessage.textContent = "Kunne ikke nulstille bordene.";
@@ -1900,7 +2019,12 @@ async function saveImport() {
 }
 
 async function clearAllReservations() {
-	if (!confirm("Ryd ALLE reservationer og importerede tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Dine opsatte tidsintervaller bevares. Handlingen kan ikke fortrydes.")) return;
+	if (
+		!confirm(
+			"Ryd ALLE reservationer og importerede tidspunkter? Bordnumre og lokale-tilknytninger ryddes også. Dine opsatte tidsintervaller bevares. Handlingen kan ikke fortrydes.",
+		)
+	)
+		return;
 
 	const nextTables = {};
 	timeSlots.forEach((slot) => (nextTables[slotKey(slot)] = {}));
@@ -2156,25 +2280,33 @@ function renderTableCard(id, table, slotKey) {
 			: "";
 
 	const extraIcons = [
-		vegetarianQuantity > 0 &&
+		isFeatureEnabled("vegetarian") &&
+			vegetarianQuantity > 0 &&
 			`<span title="Vegetar x${vegetarianQuantity}" aria-label="Vegetar x${vegetarianQuantity}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🥬${vegetarianQuantity}</span>`,
-		childrenQuantity > 0 &&
+		isFeatureEnabled("children") &&
+			childrenQuantity > 0 &&
 			`<span title="Børnemenu x${childrenQuantity}" aria-label="Børnemenu x${childrenQuantity}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🧒${childrenQuantity}</span>`,
-		toQuantity(extras.tilvalg1Quantity) > 0 &&
-			`<span title="Tilvalg 1 x${toQuantity(extras.tilvalg1Quantity)}" aria-label="Tilvalg 1 x${toQuantity(extras.tilvalg1Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">➕1 ${toQuantity(extras.tilvalg1Quantity)}</span>`,
-		toQuantity(extras.tilvalg2Quantity) > 0 &&
-			`<span title="Tilvalg 2 x${toQuantity(extras.tilvalg2Quantity)}" aria-label="Tilvalg 2 x${toQuantity(extras.tilvalg2Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">➕2 ${toQuantity(extras.tilvalg2Quantity)}</span>`,
-		toQuantity(extras.tilvalg3Quantity) > 0 &&
-			`<span title="Tilvalg 3 x${toQuantity(extras.tilvalg3Quantity)}" aria-label="Tilvalg 3 x${toQuantity(extras.tilvalg3Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">➕3 ${toQuantity(extras.tilvalg3Quantity)}</span>`,
-		extras.welcomeDrinkQuantity > 0 &&
+		isFeatureEnabled("tilvalg1") &&
+			toQuantity(extras.tilvalg1Quantity) > 0 &&
+			`<span title="Tilvalg 1 x${toQuantity(extras.tilvalg1Quantity)}" aria-label="Tilvalg 1 x${toQuantity(extras.tilvalg1Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">1➕ ${toQuantity(extras.tilvalg1Quantity)}</span>`,
+		isFeatureEnabled("tilvalg2") &&
+			toQuantity(extras.tilvalg2Quantity) > 0 &&
+			`<span title="Tilvalg 2 x${toQuantity(extras.tilvalg2Quantity)}" aria-label="Tilvalg 2 x${toQuantity(extras.tilvalg2Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">2➕ ${toQuantity(extras.tilvalg2Quantity)}</span>`,
+		isFeatureEnabled("tilvalg3") &&
+			toQuantity(extras.tilvalg3Quantity) > 0 &&
+			`<span title="Tilvalg 3 x${toQuantity(extras.tilvalg3Quantity)}" aria-label="Tilvalg 3 x${toQuantity(extras.tilvalg3Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">3➕ ${toQuantity(extras.tilvalg3Quantity)}</span>`,
+		isFeatureEnabled("welcomeDrink") &&
+			extras.welcomeDrinkQuantity > 0 &&
 			`<span title="Velkomstdrink x${extras.welcomeDrinkQuantity}" aria-label="Velkomstdrink" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🥂${extras.welcomeDrinkQuantity}</span>`,
-		extras.wineQuantity > 0 &&
+		isFeatureEnabled("wine") &&
+			extras.wineQuantity > 0 &&
 			`<span title="Vinmenu x${extras.wineQuantity}" aria-label="Vinmenu" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🍷${extras.wineQuantity}</span>`,
-		extras.pescetarianWineQuantity > 0 &&
+		isFeatureEnabled("pescetarianWine") &&
+			extras.pescetarianWineQuantity > 0 &&
 			`<span title="Vinmenu til pescetar x${extras.pescetarianWineQuantity}" aria-label="Vinmenu til pescetar" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🐟🍷${extras.pescetarianWineQuantity}</span>`,
 	].filter(Boolean);
 
-	const details = `<div class="mt-1 flex items-start justify-between gap-2"><div class="min-w-0 flex-1">${table.name ? `<p class="truncate text-[11px] font-bold text-slate-700 sm:text-xs">${escapeHtml(table.name)}</p>` : ""}${pescetarianQuantity ? `<p class="text-[11px] font-bold text-amber-800 sm:text-xs">${pescetarianQuantity} pescetar</p>` : ""}${vegetarianQuantity ? `<p class="text-[11px] font-bold text-emerald-700 sm:text-xs">${vegetarianQuantity} vegetar</p>` : ""}${childrenQuantity ? `<p class="text-[11px] font-bold text-sky-700 sm:text-xs">${childrenQuantity} børn</p>` : ""}${drinksTotalForCard ? `<p class="text-[11px] font-bold text-violet-700 sm:text-xs" title="Ekstra drikkevarer, der mangler at blive slået ind i kassen">🧾 ${drinksTotalForCard} drikkevarer</p>` : ""}${table.note ? `<p class="mt-1 max-w-full truncate text-[11px] font-semibold text-slate-600 sm:text-xs" title="${escapeHtml(table.note)}">${escapeHtml(table.note)}</p>` : ""}</div><div class="flex shrink-0 items-center gap-1.5">${readyBadge}<span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold leading-tight ${status.badge} sm:text-xs">${status.label}</span></div></div>`;
+	const details = `<div class="mt-1 flex items-start justify-between gap-2"><div class="min-w-0 flex-1">${table.name ? `<p class="truncate text-[11px] font-bold text-slate-700 sm:text-xs">${escapeHtml(table.name)}</p>` : ""}${isFeatureEnabled("pescetarian") && pescetarianQuantity ? `<p class="text-[11px] font-bold text-amber-800 sm:text-xs">${pescetarianQuantity} pescetar</p>` : ""}${isFeatureEnabled("vegetarian") && vegetarianQuantity ? `<p class="text-[11px] font-bold text-emerald-700 sm:text-xs">${vegetarianQuantity} vegetar</p>` : ""}${isFeatureEnabled("children") && childrenQuantity ? `<p class="text-[11px] font-bold text-sky-700 sm:text-xs">${childrenQuantity} børn</p>` : ""}${drinksTotalForCard ? `<p class="text-[11px] font-bold text-violet-700 sm:text-xs" title="Ekstra drikkevarer, der mangler at blive slået ind i kassen">🧾 ${drinksTotalForCard} drikkevarer</p>` : ""}${table.note ? `<p class="mt-1 max-w-full truncate text-[11px] font-semibold text-slate-600 sm:text-xs" title="${escapeHtml(table.note)}">${escapeHtml(table.note)}</p>` : ""}</div><div class="flex shrink-0 items-center gap-1.5">${readyBadge}<span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold leading-tight ${status.badge} sm:text-xs">${status.label}</span></div></div>`;
 
 	const dot = readyDotClass
 		? `<span class="-m-1.5 cursor-pointer rounded-full p-1.5 hover:bg-black/5" data-quick-serve-table="${id}" data-quick-serve-slot="${slotKey}" data-quick-serve="${id}" role="button" tabindex="0" aria-label="Marker ${status.label.toLowerCase()} som serveret"><span class="block h-2.5 w-2.5 rounded-full ${status.dot} ${readyDotClass}"></span></span>`
@@ -2252,7 +2384,11 @@ function setView(view) {
 function groupPendingOrders() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const activeOrders = Object.entries(kitchenOrders)
-		.filter(([, order]) => order.status === "pending" && orderMatchesSelectedView(order, viewSlots))
+		.filter(([, order]) => {
+			if (order.status !== "pending" || !orderMatchesSelectedView(order, viewSlots)) return false;
+			const menuType = getCourseKey(order.course) === "main" ? getMainMenuType(order.course) : "classic";
+			return menuType === "classic" || isFeatureEnabled(menuType);
+		})
 		.sort(([, first], [, second]) => (first.createdAt || 0) - (second.createdAt || 0));
 
 	const groupedOrders = new Map();
@@ -2299,6 +2435,24 @@ function sumTablePax(tableList, predicate) {
 	);
 }
 
+function getEnabledDayPaxSummary(totals) {
+	const parts = [`${totals.classic} klassisk`];
+	let totalPax = totals.classic;
+	if (isFeatureEnabled("pescetarian")) {
+		parts.push(`${totals.pescetarian} pescetar`);
+		totalPax += totals.pescetarian;
+	}
+	if (isFeatureEnabled("vegetarian")) {
+		parts.push(`${totals.vegetarian} vegetar`);
+		totalPax += totals.vegetarian;
+	}
+	if (isFeatureEnabled("children")) {
+		parts.push(`${totals.children} børn`);
+		totalPax += totals.children;
+	}
+	return { totalPax, parts };
+}
+
 function renderKitchenSummary() {
 	const viewSlots = getSlotsForView(selectedSlotKey);
 	const slotTables = viewSlots.flatMap((slotK) => Object.values(tables[slotK] || {})).filter((table) => !table.completedAt);
@@ -2309,15 +2463,18 @@ function renderKitchenSummary() {
 
 	starterMissing.textContent = `${starterTotals.classic + starterTotals.pescetarian + starterTotals.vegetarian + starterTotals.children} pax`;
 	mainMissingClassic.textContent = `${mainTotals.classic} klassisk`;
-	mainMissingPescetarian.textContent = `${mainTotals.pescetarian} pescetar`;
-	mainMissingVegetarian.textContent = `${mainTotals.vegetarian} vegetar`;
-	mainMissingChildren.textContent = `${mainTotals.children} børn`;
+	mainMissingPescetarianWrap.classList.toggle("hidden", !isFeatureEnabled("pescetarian"));
+	mainMissingVegetarianWrap.classList.toggle("hidden", !isFeatureEnabled("vegetarian"));
+	mainMissingChildrenWrap.classList.toggle("hidden", !isFeatureEnabled("children"));
+	mainMissingPescetarian.textContent = isFeatureEnabled("pescetarian") ? `${mainTotals.pescetarian} pescetar` : "";
+	mainMissingVegetarian.textContent = isFeatureEnabled("vegetarian") ? `${mainTotals.vegetarian} vegetar` : "";
+	mainMissingChildren.textContent = isFeatureEnabled("children") ? `${mainTotals.children} børn` : "";
 	dessertMissing.textContent = `${dessertTotals.classic + dessertTotals.pescetarian + dessertTotals.vegetarian + dessertTotals.children} pax`;
 
 	const dayTables = timeSlots.flatMap((slot) => Object.values(tables[slotKey(slot)] || {}));
 	const dayTotal = sumTablePax(dayTables, () => true);
-	const totalPax = dayTotal.classic + dayTotal.pescetarian + dayTotal.vegetarian + dayTotal.children;
-	dayTotalPax.textContent = `${totalPax} pax (${dayTotal.classic} klassisk · ${dayTotal.pescetarian} pescetar · ${dayTotal.vegetarian} vegetar · ${dayTotal.children} børn)`;
+	const { totalPax, parts } = getEnabledDayPaxSummary(dayTotal);
+	dayTotalPax.textContent = `${totalPax} pax (${parts.join(" · ")})`;
 }
 
 function renderKitchen() {
@@ -2387,7 +2544,8 @@ async function completeCourse(tableId, courseKey) {
 				order.status === "pending" &&
 				orderMatchesSelectedView(order, viewSlots) &&
 				String(order.tableId) === String(tableId) &&
-				getCourseKey(order.course) === courseKey,
+				getCourseKey(order.course) === courseKey &&
+				(getCourseKey(order.course) !== "main" || getMainMenuType(order.course) === "classic" || isFeatureEnabled(getMainMenuType(order.course))),
 		)
 		.map(([id]) => id);
 	for (const orderId of orderIds) await completeOrder(orderId);
@@ -2753,10 +2911,20 @@ async function createKitchenOrder(tableId, quantity, note, course, readyStatus =
 	}
 }
 
-async function createCourseOrders({ tableId, course, readyStatus, note, guests, pescetarianQuantity, vegetarianQuantity, childrenQuantity, slot = null }) {
-	pescetarianQuantity = toQuantity(pescetarianQuantity);
-	vegetarianQuantity = toQuantity(vegetarianQuantity);
-	childrenQuantity = toQuantity(childrenQuantity);
+async function createCourseOrders({
+	tableId,
+	course,
+	readyStatus,
+	note,
+	guests,
+	pescetarianQuantity,
+	vegetarianQuantity,
+	childrenQuantity,
+	slot = null,
+}) {
+	pescetarianQuantity = isFeatureEnabled("pescetarian") ? toQuantity(pescetarianQuantity) : 0;
+	vegetarianQuantity = isFeatureEnabled("vegetarian") ? toQuantity(vegetarianQuantity) : 0;
+	childrenQuantity = isFeatureEnabled("children") ? toQuantity(childrenQuantity) : 0;
 	const regularQuantity = Math.max(0, toQuantity(guests) - pescetarianQuantity - vegetarianQuantity - childrenQuantity);
 	await createKitchenOrder(tableId, regularQuantity, note, course, readyStatus, slot);
 	await createKitchenOrder(tableId, pescetarianQuantity, note, `${course} · pescetarisk`, readyStatus, slot);
@@ -2870,20 +3038,20 @@ function renderBookingInfo(table) {
 		["Navn", table.name || "–"],
 		["Telefon", table.phone || "–"],
 		["Pax", toQuantity(table.guests)],
-		["Pescetar", toQuantity(extras.pescetarianQuantity)],
-		["Vegetar", toQuantity(extras.vegetarianQuantity)],
-		["Børn", toQuantity(extras.childrenQuantity)],
-		["Tilvalg 1", toQuantity(extras.tilvalg1Quantity)],
-		["Tilvalg 2", toQuantity(extras.tilvalg2Quantity)],
-		["Tilvalg 3", toQuantity(extras.tilvalg3Quantity)],
-		["Vinmenu", toQuantity(extras.wineQuantity)],
-		["Vinmenu/pescetar", toQuantity(extras.pescetarianWineQuantity)],
-		["Velkomstdrink", toQuantity(extras.welcomeDrinkQuantity)],
+		["Pescetar", toQuantity(extras.pescetarianQuantity), "pescetarian"],
+		["Vegetar", toQuantity(extras.vegetarianQuantity), "vegetarian"],
+		["Børn", toQuantity(extras.childrenQuantity), "children"],
+		["Tilvalg 1", toQuantity(extras.tilvalg1Quantity), "tilvalg1"],
+		["Tilvalg 2", toQuantity(extras.tilvalg2Quantity), "tilvalg2"],
+		["Tilvalg 3", toQuantity(extras.tilvalg3Quantity), "tilvalg3"],
+		["Vinmenu", toQuantity(extras.wineQuantity), "wine"],
+		["Vinmenu/pescetar", toQuantity(extras.pescetarianWineQuantity), "pescetarianWine"],
+		["Velkomstdrink", toQuantity(extras.welcomeDrinkQuantity), "welcomeDrink"],
 	];
 	bookingInfo.innerHTML = cells
 		.map(
-			([label, value]) =>
-				`<div><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${label}</p><p class="truncate text-sm font-bold text-slate-800" title="${escapeHtml(String(value))}">${escapeHtml(String(value))}</p></div>`,
+			([label, value, feature]) =>
+				`<div ${feature ? `id="tableModalInfoFeature-${feature}"` : ""} class="${feature && !isFeatureEnabled(feature) ? "hidden" : ""}"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${label}</p><p class="truncate text-sm font-bold text-slate-800" title="${escapeHtml(String(value))}">${escapeHtml(String(value))}</p></div>`,
 		)
 		.join("");
 }
@@ -2894,26 +3062,27 @@ function renderBookingEditForm(table) {
 		["name", "Navn", table.name || "", "text"],
 		["phone", "Telefon", table.phone || "", "text"],
 		["guests", "Pax", toQuantity(table.guests), "number"],
-		["pescetarianQuantity", "Pescetar", toQuantity(extras.pescetarianQuantity), "number"],
-		["vegetarianQuantity", "Vegetar", toQuantity(extras.vegetarianQuantity), "number"],
-		["childrenQuantity", "Børn", toQuantity(extras.childrenQuantity), "number"],
-		["tilvalg1Quantity", "Tilvalg 1", toQuantity(extras.tilvalg1Quantity), "number"],
-		["tilvalg2Quantity", "Tilvalg 2", toQuantity(extras.tilvalg2Quantity), "number"],
-		["tilvalg3Quantity", "Tilvalg 3", toQuantity(extras.tilvalg3Quantity), "number"],
-		["wineQuantity", "Vinmenu", toQuantity(extras.wineQuantity), "number"],
-		["pescetarianWineQuantity", "Vinmenu/pescetar", toQuantity(extras.pescetarianWineQuantity), "number"],
-		["welcomeDrinkQuantity", "Velkomstdrink", toQuantity(extras.welcomeDrinkQuantity), "number"],
+		["pescetarianQuantity", "Pescetar", toQuantity(extras.pescetarianQuantity), "number", "pescetarian"],
+		["vegetarianQuantity", "Vegetar", toQuantity(extras.vegetarianQuantity), "number", "vegetarian"],
+		["childrenQuantity", "Børn", toQuantity(extras.childrenQuantity), "number", "children"],
+		["tilvalg1Quantity", "Tilvalg 1", toQuantity(extras.tilvalg1Quantity), "number", "tilvalg1"],
+		["tilvalg2Quantity", "Tilvalg 2", toQuantity(extras.tilvalg2Quantity), "number", "tilvalg2"],
+		["tilvalg3Quantity", "Tilvalg 3", toQuantity(extras.tilvalg3Quantity), "number", "tilvalg3"],
+		["wineQuantity", "Vinmenu", toQuantity(extras.wineQuantity), "number", "wine"],
+		["pescetarianWineQuantity", "Vinmenu/pescetar", toQuantity(extras.pescetarianWineQuantity), "number", "pescetarianWine"],
+		["welcomeDrinkQuantity", "Velkomstdrink", toQuantity(extras.welcomeDrinkQuantity), "number", "welcomeDrink"],
 	];
 	bookingEditForm.innerHTML = fields
 		.map(
-			([field, label, value, type]) =>
-				`<div><label class="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">${label}</label><input data-booking-field="${field}" type="${type}" ${type === "number" ? 'min="0" inputmode="numeric"' : ""} value="${escapeHtml(String(value))}" class="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-bold text-slate-800 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" /></div>`,
+			([field, label, value, type, feature]) =>
+				`<div ${feature ? `id="tableModalEditFeature-${feature}"` : ""} class="${feature && !isFeatureEnabled(feature) ? "hidden" : ""}"><label class="mb-0.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">${label}</label><input data-booking-field="${field}" type="${type}" ${type === "number" ? 'min="0" inputmode="numeric"' : ""} value="${escapeHtml(String(value))}" class="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-bold text-slate-800 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100" /></div>`,
 		)
 		.join("");
 }
 
 function startEditingBooking() {
 	renderBookingEditForm(getActiveTable());
+	applyMenuFeaturesToTableModal();
 	bookingInfo.classList.add("hidden");
 	editBookingToggle.classList.add("hidden");
 	bookingEditForm.classList.remove("hidden");
@@ -3044,6 +3213,7 @@ function openModal(id, slotKey) {
 	tableNote.value = table.note || "";
 	stopEditingBooking();
 	renderBookingInfo(table);
+	applyMenuFeaturesToTableModal();
 	bookingEditMessage.textContent = "";
 	renderDrinksSummary(table);
 
@@ -3319,6 +3489,7 @@ function openWalkIn() {
 	walkInPescWine.value = 0;
 	walkInNote.value = "";
 	walkInMessage.textContent = "";
+	applyMenuFeaturesToWalkIn();
 
 	walkInModal.classList.remove("hidden");
 	walkInModal.classList.add("flex");
@@ -4820,6 +4991,20 @@ if (hasFirebaseConfig) {
 			}
 			renderTables();
 			renderWalkInRoomOptions();
+		});
+
+		onValue(ref(window.database, "settings/menuFeatures"), (snapshot) => {
+			const savedMenuFeatures = snapshot.val();
+			if (savedMenuFeatures && typeof savedMenuFeatures === "object") {
+				menuFeatures = { ...defaultMenuFeatures, ...savedMenuFeatures };
+			}
+			renderSettingsMenuFeatures();
+			renderTables();
+			renderKitchen();
+			renderBar();
+			renderRunner();
+			if (!walkInModal.classList.contains("hidden")) applyMenuFeaturesToWalkIn();
+			if (!modal.classList.contains("hidden")) applyMenuFeaturesToTableModal();
 		});
 
 		onValue(ref(window.database, "settings/tableRooms"), (snapshot) => {
