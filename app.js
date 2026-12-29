@@ -701,6 +701,24 @@ function getCurrentSlotKey() {
 	return current;
 }
 
+function getCurrentViewGroupKey() {
+	const now = new Date();
+	const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+	const intervalGroup = viewGroups.find((group) => {
+		if (!group?.fromTime || !group?.toTime) return false;
+		const fromMinutes = timeToMinutes(group.fromTime);
+		const toMinutes = timeToMinutes(group.toTime);
+		return fromMinutes <= toMinutes
+			? nowMinutes >= fromMinutes && nowMinutes < toMinutes
+			: nowMinutes >= fromMinutes || nowMinutes < toMinutes;
+	});
+	if (intervalGroup) return intervalGroup.key;
+
+	const currentSlotKey = getCurrentSlotKey();
+	return viewGroups.find((group) => getSlotsForView(group.key).includes(currentSlotKey))?.key || "";
+}
+
 function getSlotsForView(key) {
 	const group = viewGroups.find((candidate) => candidate.key === key);
 	if (group?.fromTime && group?.toTime) {
@@ -763,7 +781,7 @@ function slotHasPendingBarOrders(key) {
 						---------------------------------------------------------------------------- */
 
 function renderTimeSlotTabs() {
-	const currentKey = getCurrentSlotKey();
+	const currentViewKey = getCurrentViewGroupKey();
 
 	timeSlotTabs.innerHTML = viewGroups
 		.map((group) => {
@@ -771,7 +789,7 @@ function renderTimeSlotTabs() {
 			const slots = getSlotsForView(key);
 			const count = slots.reduce((sum, slotK) => sum + Object.keys(tables[slotK] || {}).length, 0);
 			const isActive = key === selectedSlotKey;
-			const isCurrent = slots.includes(currentKey);
+			const isCurrent = key === currentViewKey;
 			const needsAttention = !isActive && slots.some((s) => slotHasPendingOrders(s) || slotHasPendingRunnerOrders(s) || slotHasPendingBarOrders(s));
 
 			const colorClasses = isActive
