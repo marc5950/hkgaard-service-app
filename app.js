@@ -260,6 +260,13 @@ const mainMissingChildren = document.querySelector("#mainMissingChildren");
 const mainMissingPescetarianWrap = document.querySelector("#mainMissingPescetarianWrap");
 const mainMissingVegetarianWrap = document.querySelector("#mainMissingVegetarianWrap");
 const mainMissingChildrenWrap = document.querySelector("#mainMissingChildrenWrap");
+const mainMissingTilvalg1 = document.querySelector("#mainMissingTilvalg1");
+const mainMissingTilvalg2 = document.querySelector("#mainMissingTilvalg2");
+const mainMissingTilvalg3 = document.querySelector("#mainMissingTilvalg3");
+const mainMissingTilvalg1Wrap = document.querySelector("#mainMissingTilvalg1Wrap");
+const mainMissingTilvalg2Wrap = document.querySelector("#mainMissingTilvalg2Wrap");
+const mainMissingTilvalg3Wrap = document.querySelector("#mainMissingTilvalg3Wrap");
+const kitchenTilvalgSummary = document.querySelector("#kitchenTilvalgSummary");
 const dessertMissing = document.querySelector("#dessertMissing");
 const dayTotalPax = document.querySelector("#dayTotalPax");
 
@@ -2469,6 +2476,18 @@ function renderKitchenSummary() {
 	mainMissingPescetarian.textContent = isFeatureEnabled("pescetarian") ? `${mainTotals.pescetarian} pescetar` : "";
 	mainMissingVegetarian.textContent = isFeatureEnabled("vegetarian") ? `${mainTotals.vegetarian} vegetar` : "";
 	mainMissingChildren.textContent = isFeatureEnabled("children") ? `${mainTotals.children} børn` : "";
+	const tilvalgTotals = {
+		tilvalg1: slotTables.reduce((sum, table) => sum + toQuantity(table.extras?.tilvalg1Quantity), 0),
+		tilvalg2: slotTables.reduce((sum, table) => sum + toQuantity(table.extras?.tilvalg2Quantity), 0),
+		tilvalg3: slotTables.reduce((sum, table) => sum + toQuantity(table.extras?.tilvalg3Quantity), 0),
+	};
+	mainMissingTilvalg1.textContent = `${tilvalgTotals.tilvalg1} stk`;
+	mainMissingTilvalg2.textContent = `${tilvalgTotals.tilvalg2} stk`;
+	mainMissingTilvalg3.textContent = `${tilvalgTotals.tilvalg3} stk`;
+	mainMissingTilvalg1Wrap.classList.toggle("hidden", !isFeatureEnabled("tilvalg1"));
+	mainMissingTilvalg2Wrap.classList.toggle("hidden", !isFeatureEnabled("tilvalg2"));
+	mainMissingTilvalg3Wrap.classList.toggle("hidden", !isFeatureEnabled("tilvalg3"));
+	kitchenTilvalgSummary.classList.toggle("hidden", !["tilvalg1", "tilvalg2", "tilvalg3"].some((key) => isFeatureEnabled(key)));
 	dessertMissing.textContent = `${dessertTotals.classic + dessertTotals.pescetarian + dessertTotals.vegetarian + dessertTotals.children} pax`;
 
 	const dayTables = timeSlots.flatMap((slot) => Object.values(tables[slotKey(slot)] || {}));
@@ -2533,7 +2552,23 @@ function renderKitchenCourse(group, courseKey, courseOrders) {
 				.join(" · ")}</p>`
 		: `<p class="mt-1 text-4xl font-bold">${totalQuantity}<span class="ml-2 text-base font-normal">pax</span></p>`;
 
-	return `<div class="rounded-xl border-2 p-5 ${colors}"><div class="flex flex-wrap items-center justify-between gap-4"><div><p class="flex items-center gap-2 text-xl font-bold">${escapeHtml(mainCourseDisplayName(firstOrder.course))}${waitBadge}</p>${paxLine}</div><button data-complete-course="${escapeHtml(courseKey)}" data-complete-table="${escapeHtml(group.tableId)}" class="min-h-14 w-full rounded-xl bg-slate-900 px-5 py-4 text-lg font-bold text-white shadow-sm transition hover:bg-slate-700 sm:w-auto sm:min-w-32">Ready</button></div></div>`;
+	const tilvalgItems = isMain
+		? [
+					{ key: "tilvalg1", label: "Tilvalg 1", qty: toQuantity(firstOrder.tilvalg1Quantity) },
+					{ key: "tilvalg2", label: "Tilvalg 2", qty: toQuantity(firstOrder.tilvalg2Quantity) },
+					{ key: "tilvalg3", label: "Tilvalg 3", qty: toQuantity(firstOrder.tilvalg3Quantity) },
+				].filter((item) => item.qty > 0 && isFeatureEnabled(item.key))
+		: [];
+	const tilvalgHtml = tilvalgItems.length
+		? `<div class="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 ring-1 ring-amber-200"><p class="text-[10px] font-bold uppercase tracking-wide text-amber-700">Tilvalg</p><div class="mt-1 flex flex-wrap gap-1">${tilvalgItems
+					.map(
+						(item) =>
+							`<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">${escapeHtml(item.label)} × ${item.qty}</span>`,
+					)
+					.join("")}</div></div>`
+		: "";
+
+	return `<div class="rounded-xl border-2 p-5 ${colors}"><div class="flex flex-wrap items-center justify-between gap-4"><div><p class="flex items-center gap-2 text-xl font-bold">${escapeHtml(mainCourseDisplayName(firstOrder.course))}${waitBadge}</p>${paxLine}${tilvalgHtml}</div><button data-complete-course="${escapeHtml(courseKey)}" data-complete-table="${escapeHtml(group.tableId)}" class="min-h-14 w-full rounded-xl bg-slate-900 px-5 py-4 text-lg font-bold text-white shadow-sm transition hover:bg-slate-700 sm:w-auto sm:min-w-32">Ready</button></div></div>`;
 }
 
 async function completeCourse(tableId, courseKey) {
@@ -2884,7 +2919,7 @@ async function serveRunnerCourse(tableId, courseKey) {
 						   ORDRER
 						---------------------------------------------------------------------------- */
 
-async function createKitchenOrder(tableId, quantity, note, course, readyStatus = "", slotOverride = null) {
+async function createKitchenOrder(tableId, quantity, note, course, readyStatus = "", slotOverride = null, menuExtras = null) {
 	if (!(Number(quantity) > 0)) return;
 
 	const timestamp = Date.now();
@@ -2900,6 +2935,11 @@ async function createKitchenOrder(tableId, quantity, note, course, readyStatus =
 		readyStatus,
 		createdAt: timestamp,
 	};
+	if (getCourseKey(course) === "main") {
+		order.tilvalg1Quantity = toQuantity(menuExtras?.tilvalg1Quantity);
+		order.tilvalg2Quantity = toQuantity(menuExtras?.tilvalg2Quantity);
+		order.tilvalg3Quantity = toQuantity(menuExtras?.tilvalg3Quantity);
+	}
 
 	if (window.database) {
 		const orderId = push(ref(window.database, "kitchenOrders")).key;
@@ -2920,16 +2960,20 @@ async function createCourseOrders({
 	pescetarianQuantity,
 	vegetarianQuantity,
 	childrenQuantity,
+	tilvalg1Quantity,
+	tilvalg2Quantity,
+	tilvalg3Quantity,
 	slot = null,
 }) {
 	pescetarianQuantity = isFeatureEnabled("pescetarian") ? toQuantity(pescetarianQuantity) : 0;
 	vegetarianQuantity = isFeatureEnabled("vegetarian") ? toQuantity(vegetarianQuantity) : 0;
 	childrenQuantity = isFeatureEnabled("children") ? toQuantity(childrenQuantity) : 0;
 	const regularQuantity = Math.max(0, toQuantity(guests) - pescetarianQuantity - vegetarianQuantity - childrenQuantity);
-	await createKitchenOrder(tableId, regularQuantity, note, course, readyStatus, slot);
-	await createKitchenOrder(tableId, pescetarianQuantity, note, `${course} · pescetarisk`, readyStatus, slot);
-	await createKitchenOrder(tableId, vegetarianQuantity, note, `${course} · vegetarisk`, readyStatus, slot);
-	await createKitchenOrder(tableId, childrenQuantity, note, `${course} · børnemenu`, readyStatus, slot);
+	const menuExtras = { tilvalg1Quantity, tilvalg2Quantity, tilvalg3Quantity };
+	await createKitchenOrder(tableId, regularQuantity, note, course, readyStatus, slot, menuExtras);
+	await createKitchenOrder(tableId, pescetarianQuantity, note, `${course} · pescetarisk`, readyStatus, slot, menuExtras);
+	await createKitchenOrder(tableId, vegetarianQuantity, note, `${course} · vegetarisk`, readyStatus, slot, menuExtras);
+	await createKitchenOrder(tableId, childrenQuantity, note, `${course} · børnemenu`, readyStatus, slot, menuExtras);
 }
 
 async function createBarOrder(tableId, itemId, itemName, categoryId, categoryName, quantity, note, slotOverride = null) {
@@ -3097,6 +3141,25 @@ function stopEditingBooking() {
 	bookingEditActions.classList.add("hidden");
 }
 
+function updatePendingMainOrderTilvalg(tableId, slot, extras) {
+	const tilvalg = {
+		tilvalg1Quantity: toQuantity(extras?.tilvalg1Quantity),
+		tilvalg2Quantity: toQuantity(extras?.tilvalg2Quantity),
+		tilvalg3Quantity: toQuantity(extras?.tilvalg3Quantity),
+	};
+	const changes = {};
+
+	Object.entries(kitchenOrders).forEach(([orderId, order]) => {
+		if (order.status !== "pending" || getCourseKey(order.course) !== "main" || !orderMatchesTableInSlot(order, tableId, slot)) return;
+		kitchenOrders[orderId] = { ...order, ...tilvalg };
+		Object.entries(tilvalg).forEach(([field, quantity]) => {
+			changes[`kitchenOrders/${orderId}/${field}`] = quantity;
+		});
+	});
+
+	return changes;
+}
+
 async function saveBookingEdit() {
 	if (!activeTableId) return;
 	const slot = activeTableSlotKey || selectedSlotKey;
@@ -3118,6 +3181,7 @@ async function saveBookingEdit() {
 	};
 	const name = field("name").trim();
 	const phone = field("phone").trim();
+	const kitchenOrderChanges = updatePendingMainOrderTilvalg(id, slot, extras);
 
 	const updatedTable = { ...getActiveTable(), name, phone, guests, extras };
 	tables[slot] = { ...(tables[slot] || {}), [id]: updatedTable };
@@ -3137,6 +3201,7 @@ async function saveBookingEdit() {
 				[`tables/${slot}/${id}/phone`]: phone,
 				[`tables/${slot}/${id}/guests`]: guests,
 				[`tables/${slot}/${id}/extras`]: extras,
+				...kitchenOrderChanges,
 			});
 		}
 		bookingEditMessage.textContent = "Booking opdateret";
@@ -4609,6 +4674,7 @@ async function applyTableStatus(tableId, status, { guests, note, extras }, slotO
 		extras: { ...(extras || previousTable.extras || {}) },
 	};
 	if (status === "drinks_served") values.extras.welcomeDrinkQuantity = 0;
+	const kitchenOrderChanges = status === "empty" ? {} : updatePendingMainOrderTilvalg(tableId, slot, values.extras);
 
 	values.seatedAt = status === "empty" ? null : previousTable.seatedAt || Date.now();
 	values.readySince = null;
@@ -4621,7 +4687,12 @@ async function applyTableStatus(tableId, status, { guests, note, extras }, slotO
 		return values;
 	}
 
-	if (window.database) await update(ref(window.database, `tables/${slot}/${tableId}`), values);
+	if (window.database) {
+		await update(ref(window.database), {
+			[`tables/${slot}/${tableId}`]: values,
+			...kitchenOrderChanges,
+		});
+	}
 
 	const nextCourse = courseByStatus[status];
 	if (nextCourse) {
@@ -4637,6 +4708,9 @@ async function applyTableStatus(tableId, status, { guests, note, extras }, slotO
 			pescetarianQuantity,
 			vegetarianQuantity,
 			childrenQuantity,
+			tilvalg1Quantity: toQuantity(values.extras.tilvalg1Quantity),
+			tilvalg2Quantity: toQuantity(values.extras.tilvalg2Quantity),
+			tilvalg3Quantity: toQuantity(values.extras.tilvalg3Quantity),
 			slot,
 		});
 	}
