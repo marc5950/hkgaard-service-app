@@ -169,7 +169,8 @@
 					<span class="rounded-full bg-sky-100 px-3 py-1.5 text-xs font-bold text-sky-900"
 						>Hovedret mangler:
 						<span class="ml-1 text-sky-800"
-							><strong id="mainMissingClassic">0 klassisk</strong> · <strong id="mainMissingPescetarian">0 pescetar</strong></span
+							><strong id="mainMissingClassic">0 klassisk</strong> · <strong id="mainMissingPescetarian">0 pescetar</strong> ·
+							<strong id="mainMissingVegetarian">0 vegetar</strong> · <strong id="mainMissingChildren">0 børn</strong></span
 						></span
 					>
 					<span class="rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-900"
@@ -829,6 +830,60 @@
 								class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" />
 						</div>
 					</div>
+					<div class="grid grid-cols-2 gap-3">
+						<div>
+							<label for="walkInVegetarian" class="mb-1 block text-xs font-bold text-slate-700">Heraf vegetar</label>
+							<input
+								id="walkInVegetarian"
+								type="number"
+								min="0"
+								inputmode="numeric"
+								value="0"
+								class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" />
+						</div>
+						<div>
+							<label for="walkInChildren" class="mb-1 block text-xs font-bold text-slate-700">Heraf børn</label>
+							<input
+								id="walkInChildren"
+								type="number"
+								min="0"
+								inputmode="numeric"
+								value="0"
+								class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" />
+						</div>
+					</div>
+					<div class="grid grid-cols-3 gap-3">
+						<div>
+							<label for="walkInTilvalg1" class="mb-1 block text-xs font-bold text-slate-700">Tilvalg 1</label>
+							<input
+								id="walkInTilvalg1"
+								type="number"
+								min="0"
+								inputmode="numeric"
+								value="0"
+								class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" />
+						</div>
+						<div>
+							<label for="walkInTilvalg2" class="mb-1 block text-xs font-bold text-slate-700">Tilvalg 2</label>
+							<input
+								id="walkInTilvalg2"
+								type="number"
+								min="0"
+								inputmode="numeric"
+								value="0"
+								class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" />
+						</div>
+						<div>
+							<label for="walkInTilvalg3" class="mb-1 block text-xs font-bold text-slate-700">Tilvalg 3</label>
+							<input
+								id="walkInTilvalg3"
+								type="number"
+								min="0"
+								inputmode="numeric"
+								value="0"
+								class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-4 focus:ring-rose-100" />
+						</div>
+					</div>
 					<div class="grid grid-cols-3 gap-3">
 						<div>
 							<label for="walkInWelcomeDrink" class="mb-1 block text-xs font-bold text-slate-700">Velkomstdrink</label>
@@ -917,17 +972,65 @@ Konverter den vedhæftede PDF med reservationer til JSON-formatet nedenfor. "tim
 
 - bookings grupperer reservationerne efter tidspunkt. table er kun med, hvis bordnummeret faktisk fremgår af PDF'en; udelad feltet, hvis der ikke er et bordnummer.
 - room er valgfrit og skal kun udfyldes, hvis lokalet fremgår af PDF'en.
-- Medtag name, phone, pax, pescetar, vinmenu, drikmenu, gt og note, når oplysningerne findes. Brug 0 for manglende antal i felterne pescetar, vinmenu, drikmenu og gt; brug "" for manglende tekst.
+- Medtag name, phone, pax, pescetar, vegetar, boern, tilvalg1, tilvalg2, tilvalg3, vinmenu, drikmenu, gt og note, når oplysningerne findes.
+- Brug 0 for manglende antal i felterne pescetar, vegetar, boern, tilvalg1, tilvalg2, tilvalg3, vinmenu, drikmenu og gt. Brug "" for manglende tekstfelter.
+- Klassisk menu beregnes automatisk ud fra pax minus pescetar, vegetar og boern; tilvalg tæller ikke som gæster.
 - Returnér kun gyldig JSON uden markdown eller forklarende tekst.
 
 {
   "bookings": {
     "11:45": [
-      { "table": "101", "name": "Familien Hansen", "pax": 4, "room": "Cafe" },
-      { "name": "Walk-in plads", "pax": 2 }
+      {
+        "table": "101",
+        "name": "Familien Hansen",
+        "phone": "",
+        "pax": 4,
+        "room": "Cafe",
+        "pescetar": 1,
+        "vegetar": 1,
+        "boern": 0,
+        "tilvalg1": 0,
+        "tilvalg2": 1,
+        "tilvalg3": 0,
+        "vinmenu": 0,
+        "drikmenu": 0,
+        "gt": 0,
+        "note": ""
+      },
+      {
+        "name": "Walk-in plads",
+        "phone": "",
+        "pax": 2,
+        "pescetar": 0,
+        "vegetar": 0,
+        "boern": 0,
+        "tilvalg1": 0,
+        "tilvalg2": 0,
+        "tilvalg3": 0,
+        "vinmenu": 0,
+        "drikmenu": 0,
+        "gt": 0,
+        "note": ""
+      }
     ],
     "17:30": [
-      { "table": "A1", "name": "Julefrokost", "pax": 8, "room": "Festsal" }
+      {
+        "table": "A1",
+        "name": "Julefrokost",
+        "phone": "",
+        "pax": 8,
+        "room": "Festsal",
+        "pescetar": 0,
+        "vegetar": 0,
+        "boern": 2,
+        "tilvalg1": 0,
+        "tilvalg2": 0,
+        "tilvalg3": 0,
+        "vinmenu": 0,
+        "drikmenu": 0,
+        "gt": 0,
+        "note": ""
+      }
     ]
   }
 }</pre

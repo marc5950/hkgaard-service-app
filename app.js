@@ -147,7 +147,18 @@ const emptyTable = {
 	name: "",
 	phone: "",
 	note: "",
-	extras: { pescetarianQuantity: 0, wineQuantity: 0, pescetarianWineQuantity: 0, welcomeDrinkQuantity: 0 },
+	extras: {
+		pescetarianQuantity: 0,
+		vegetarianQuantity: 0,
+		childrenQuantity: 0,
+		tilvalg1Quantity: 0,
+		tilvalg2Quantity: 0,
+		tilvalg3Quantity: 0,
+		wineQuantity: 0,
+		pescetarianWineQuantity: 0,
+		welcomeDrinkQuantity: 0,
+		drinks: {},
+	},
 	seatedAt: null,
 	readySince: null,
 	completedAt: null,
@@ -204,6 +215,8 @@ const emptyKitchen = document.querySelector("#emptyKitchen");
 const starterMissing = document.querySelector("#starterMissing");
 const mainMissingClassic = document.querySelector("#mainMissingClassic");
 const mainMissingPescetarian = document.querySelector("#mainMissingPescetarian");
+const mainMissingVegetarian = document.querySelector("#mainMissingVegetarian");
+const mainMissingChildren = document.querySelector("#mainMissingChildren");
 const dessertMissing = document.querySelector("#dessertMissing");
 const dayTotalPax = document.querySelector("#dayTotalPax");
 
@@ -295,6 +308,11 @@ const walkInNewTableNumber = document.querySelector("#walkInNewTableNumber");
 const walkInRoom = document.querySelector("#walkInRoom");
 const walkInPax = document.querySelector("#walkInPax");
 const walkInPescetar = document.querySelector("#walkInPescetar");
+const walkInVegetarian = document.querySelector("#walkInVegetarian");
+const walkInChildren = document.querySelector("#walkInChildren");
+const walkInTilvalg1 = document.querySelector("#walkInTilvalg1");
+const walkInTilvalg2 = document.querySelector("#walkInTilvalg2");
+const walkInTilvalg3 = document.querySelector("#walkInTilvalg3");
 const walkInWelcomeDrink = document.querySelector("#walkInWelcomeDrink");
 const walkInWine = document.querySelector("#walkInWine");
 const walkInPescWine = document.querySelector("#walkInPescWine");
@@ -583,8 +601,26 @@ function formatDurationWithSeconds(seconds) {
 	return `${hours}t ${remainingMinutes}m ${remainingSeconds}s`;
 }
 
-function isPescetarianCourse(course) {
-	return String(course).toLowerCase().includes("pescetar");
+function getMainMenuType(course) {
+	const normalizedCourse = String(course).toLowerCase();
+	if (normalizedCourse.includes("pescetar")) return "pescetarian";
+	if (normalizedCourse.includes("vegetar")) return "vegetarian";
+	if (normalizedCourse.includes("børnemenu")) return "children";
+	return "classic";
+}
+
+function getMainOrderQuantities(courseOrders) {
+	return courseOrders.reduce(
+		(totals, [, order]) => {
+			totals[getMainMenuType(order.course)] += toQuantity(order.quantity);
+			return totals;
+		},
+		{ classic: 0, pescetarian: 0, vegetarian: 0, children: 0 },
+	);
+}
+
+function mainCourseDisplayName(course) {
+	return String(course).replace(/ · (?:pescetarisk|vegetarisk|børnemenu)$/i, "");
 }
 
 function getNextStatus(currentStatus) {
@@ -1712,6 +1748,11 @@ function bookingToTable(booking, existingTable) {
 	const guests = toQuantity(booking.pax ?? booking.guests ?? booking.antal);
 	const extras = {
 		pescetarianQuantity: Math.min(guests, toQuantity(booking.pescetar ?? booking.pescetarian)),
+		vegetarianQuantity: Math.min(guests, toQuantity(booking.vegetar ?? booking.vegetarian)),
+		childrenQuantity: Math.min(guests, toQuantity(booking.boern ?? booking.children)),
+		tilvalg1Quantity: toQuantity(booking.tilvalg1 ?? booking.addon1),
+		tilvalg2Quantity: toQuantity(booking.tilvalg2 ?? booking.addon2),
+		tilvalg3Quantity: toQuantity(booking.tilvalg3 ?? booking.addon3),
 		wineQuantity: toQuantity(booking.vinmenu ?? booking.wine),
 		pescetarianWineQuantity: toQuantity(booking.drikmenu ?? booking.pescetarianWine),
 		welcomeDrinkQuantity: toQuantity(booking.gt ?? booking.welcomeDrink),
@@ -2081,6 +2122,8 @@ function renderTableCard(id, table, slotKey) {
 		? `<span class="font-display text-base font-bold text-amber-700 sm:text-lg">Intet bordnr.</span>`
 		: `<span class="font-display text-base font-bold text-slate-900 sm:text-lg">${escapeHtml(formatTableLabel(id))}</span>`;
 	const pescetarianQuantity = toQuantity(extras.pescetarianQuantity);
+	const vegetarianQuantity = toQuantity(extras.vegetarianQuantity);
+	const childrenQuantity = toQuantity(extras.childrenQuantity);
 	const drinksTotalForCard = getDrinksTotal(table);
 
 	const isReady = ["main_ready", "dessert_ready"].includes(table.status);
@@ -2113,6 +2156,16 @@ function renderTableCard(id, table, slotKey) {
 			: "";
 
 	const extraIcons = [
+		vegetarianQuantity > 0 &&
+			`<span title="Vegetar x${vegetarianQuantity}" aria-label="Vegetar x${vegetarianQuantity}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🥬${vegetarianQuantity}</span>`,
+		childrenQuantity > 0 &&
+			`<span title="Børnemenu x${childrenQuantity}" aria-label="Børnemenu x${childrenQuantity}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🧒${childrenQuantity}</span>`,
+		toQuantity(extras.tilvalg1Quantity) > 0 &&
+			`<span title="Tilvalg 1 x${toQuantity(extras.tilvalg1Quantity)}" aria-label="Tilvalg 1 x${toQuantity(extras.tilvalg1Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">➕1 ${toQuantity(extras.tilvalg1Quantity)}</span>`,
+		toQuantity(extras.tilvalg2Quantity) > 0 &&
+			`<span title="Tilvalg 2 x${toQuantity(extras.tilvalg2Quantity)}" aria-label="Tilvalg 2 x${toQuantity(extras.tilvalg2Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">➕2 ${toQuantity(extras.tilvalg2Quantity)}</span>`,
+		toQuantity(extras.tilvalg3Quantity) > 0 &&
+			`<span title="Tilvalg 3 x${toQuantity(extras.tilvalg3Quantity)}" aria-label="Tilvalg 3 x${toQuantity(extras.tilvalg3Quantity)}" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">➕3 ${toQuantity(extras.tilvalg3Quantity)}</span>`,
 		extras.welcomeDrinkQuantity > 0 &&
 			`<span title="Velkomstdrink x${extras.welcomeDrinkQuantity}" aria-label="Velkomstdrink" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🥂${extras.welcomeDrinkQuantity}</span>`,
 		extras.wineQuantity > 0 &&
@@ -2121,7 +2174,7 @@ function renderTableCard(id, table, slotKey) {
 			`<span title="Vinmenu til pescetar x${extras.pescetarianWineQuantity}" aria-label="Vinmenu til pescetar" class="rounded-full bg-white/80 px-1.5 py-0.5 shadow-sm ring-1 ring-black/10">🐟🍷${extras.pescetarianWineQuantity}</span>`,
 	].filter(Boolean);
 
-	const details = `<div class="mt-1 flex items-start justify-between gap-2"><div class="min-w-0 flex-1">${table.name ? `<p class="truncate text-[11px] font-bold text-slate-700 sm:text-xs">${escapeHtml(table.name)}</p>` : ""}${pescetarianQuantity ? `<p class="text-[11px] font-bold text-amber-800 sm:text-xs">${pescetarianQuantity} pescetar</p>` : ""}${drinksTotalForCard ? `<p class="text-[11px] font-bold text-violet-700 sm:text-xs" title="Ekstra drikkevarer, der mangler at blive slået ind i kassen">🧾 ${drinksTotalForCard} drikkevarer</p>` : ""}${table.note ? `<p class="mt-1 max-w-full truncate text-[11px] font-semibold text-slate-600 sm:text-xs" title="${escapeHtml(table.note)}">${escapeHtml(table.note)}</p>` : ""}</div><div class="flex shrink-0 items-center gap-1.5">${readyBadge}<span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold leading-tight ${status.badge} sm:text-xs">${status.label}</span></div></div>`;
+	const details = `<div class="mt-1 flex items-start justify-between gap-2"><div class="min-w-0 flex-1">${table.name ? `<p class="truncate text-[11px] font-bold text-slate-700 sm:text-xs">${escapeHtml(table.name)}</p>` : ""}${pescetarianQuantity ? `<p class="text-[11px] font-bold text-amber-800 sm:text-xs">${pescetarianQuantity} pescetar</p>` : ""}${vegetarianQuantity ? `<p class="text-[11px] font-bold text-emerald-700 sm:text-xs">${vegetarianQuantity} vegetar</p>` : ""}${childrenQuantity ? `<p class="text-[11px] font-bold text-sky-700 sm:text-xs">${childrenQuantity} børn</p>` : ""}${drinksTotalForCard ? `<p class="text-[11px] font-bold text-violet-700 sm:text-xs" title="Ekstra drikkevarer, der mangler at blive slået ind i kassen">🧾 ${drinksTotalForCard} drikkevarer</p>` : ""}${table.note ? `<p class="mt-1 max-w-full truncate text-[11px] font-semibold text-slate-600 sm:text-xs" title="${escapeHtml(table.note)}">${escapeHtml(table.note)}</p>` : ""}</div><div class="flex shrink-0 items-center gap-1.5">${readyBadge}<span class="shrink-0 rounded-full px-2 py-1 text-[10px] font-bold leading-tight ${status.badge} sm:text-xs">${status.label}</span></div></div>`;
 
 	const dot = readyDotClass
 		? `<span class="-m-1.5 cursor-pointer rounded-full p-1.5 hover:bg-black/5" data-quick-serve-table="${id}" data-quick-serve-slot="${slotKey}" data-quick-serve="${id}" role="button" tabindex="0" aria-label="Marker ${status.label.toLowerCase()} som serveret"><span class="block h-2.5 w-2.5 rounded-full ${status.dot} ${readyDotClass}"></span></span>`
@@ -2234,11 +2287,15 @@ function sumTablePax(tableList, predicate) {
 	return tableList.filter(predicate).reduce(
 		(totals, table) => {
 			const pescetarian = toQuantity(table.extras?.pescetarianQuantity);
+			const vegetarian = toQuantity(table.extras?.vegetarianQuantity);
+			const children = toQuantity(table.extras?.childrenQuantity);
 			totals.pescetarian += pescetarian;
-			totals.classic += Math.max(0, toQuantity(table.guests) - pescetarian);
+			totals.vegetarian += vegetarian;
+			totals.children += children;
+			totals.classic += Math.max(0, toQuantity(table.guests) - pescetarian - vegetarian - children);
 			return totals;
 		},
-		{ classic: 0, pescetarian: 0 },
+		{ classic: 0, pescetarian: 0, vegetarian: 0, children: 0 },
 	);
 }
 
@@ -2250,14 +2307,17 @@ function renderKitchenSummary() {
 	const mainTotals = sumTablePax(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.main_ready);
 	const dessertTotals = sumTablePax(slotTables, (table) => COURSE_PROGRESS[table.status] < COURSE_PROGRESS.dessert_ready);
 
-	starterMissing.textContent = `${starterTotals.classic + starterTotals.pescetarian} pax`;
+	starterMissing.textContent = `${starterTotals.classic + starterTotals.pescetarian + starterTotals.vegetarian + starterTotals.children} pax`;
 	mainMissingClassic.textContent = `${mainTotals.classic} klassisk`;
 	mainMissingPescetarian.textContent = `${mainTotals.pescetarian} pescetar`;
-	dessertMissing.textContent = `${dessertTotals.classic + dessertTotals.pescetarian} pax`;
+	mainMissingVegetarian.textContent = `${mainTotals.vegetarian} vegetar`;
+	mainMissingChildren.textContent = `${mainTotals.children} børn`;
+	dessertMissing.textContent = `${dessertTotals.classic + dessertTotals.pescetarian + dessertTotals.vegetarian + dessertTotals.children} pax`;
 
 	const dayTables = timeSlots.flatMap((slot) => Object.values(tables[slotKey(slot)] || {}));
 	const dayTotal = sumTablePax(dayTables, () => true);
-	dayTotalPax.textContent = `${dayTotal.classic + dayTotal.pescetarian} pax (${dayTotal.classic} klassisk · ${dayTotal.pescetarian} pescetar)`;
+	const totalPax = dayTotal.classic + dayTotal.pescetarian + dayTotal.vegetarian + dayTotal.children;
+	dayTotalPax.textContent = `${totalPax} pax (${dayTotal.classic} klassisk · ${dayTotal.pescetarian} pescetar · ${dayTotal.vegetarian} vegetar · ${dayTotal.children} børn)`;
 }
 
 function renderKitchen() {
@@ -2298,13 +2358,7 @@ function renderKitchenCourse(group, courseKey, courseOrders) {
 
 	const isMain = courseKey === "main";
 	const totalQuantity = courseOrders.reduce((total, [, order]) => total + toQuantity(order.quantity), 0);
-
-	const sumQuantity = (pescetarian) =>
-		courseOrders
-			.filter(([, order]) => isPescetarianCourse(order.course) === pescetarian)
-			.reduce((total, [, order]) => total + toQuantity(order.quantity), 0);
-	const regularQuantity = isMain ? sumQuantity(false) : 0;
-	const pescetarianQuantity = isMain ? sumQuantity(true) : 0;
+	const mainQuantities = isMain ? getMainOrderQuantities(courseOrders) : null;
 
 	const waitedSeconds = secondsSince(Math.min(...courseOrders.map(([, order]) => order.createdAt || Date.now())));
 	const waitedMinutes = Math.floor(waitedSeconds / 60);
@@ -2312,14 +2366,17 @@ function renderKitchenCourse(group, courseKey, courseOrders) {
 	const waitBadge = `<span class="rounded-full px-2 py-1 text-xs font-bold ${waitColors}">${formatDurationWithSeconds(waitedSeconds)}</span>`;
 
 	const paxLine = isMain
-		? `<p class="mt-1 text-4xl font-bold">${regularQuantity + pescetarianQuantity}<span class="ml-2 text-base font-normal">pax</span></p>${
-				pescetarianQuantity
-					? `<p class="mt-2 text-base font-bold">${pescetarianQuantity} pescetar${regularQuantity ? ` · ${regularQuantity} klassisk` : ""}</p>`
-					: ""
-			}`
+		? `<p class="mt-1 text-4xl font-bold">${totalQuantity}<span class="ml-2 text-base font-normal">pax</span></p><p class="mt-2 text-base font-bold">${[
+				mainQuantities.classic && `${mainQuantities.classic} klassisk`,
+				mainQuantities.pescetarian && `${mainQuantities.pescetarian} pescetar`,
+				mainQuantities.vegetarian && `${mainQuantities.vegetarian} vegetar`,
+				mainQuantities.children && `${mainQuantities.children} børn`,
+			]
+				.filter(Boolean)
+				.join(" · ")}</p>`
 		: `<p class="mt-1 text-4xl font-bold">${totalQuantity}<span class="ml-2 text-base font-normal">pax</span></p>`;
 
-	return `<div class="rounded-xl border-2 p-5 ${colors}"><div class="flex flex-wrap items-center justify-between gap-4"><div><p class="flex items-center gap-2 text-xl font-bold">${escapeHtml(firstOrder.course.replace(/ · pescetarisk/gi, ""))}${waitBadge}</p>${paxLine}</div><button data-complete-course="${escapeHtml(courseKey)}" data-complete-table="${escapeHtml(group.tableId)}" class="min-h-14 w-full rounded-xl bg-slate-900 px-5 py-4 text-lg font-bold text-white shadow-sm transition hover:bg-slate-700 sm:w-auto sm:min-w-32">Ready</button></div></div>`;
+	return `<div class="rounded-xl border-2 p-5 ${colors}"><div class="flex flex-wrap items-center justify-between gap-4"><div><p class="flex items-center gap-2 text-xl font-bold">${escapeHtml(mainCourseDisplayName(firstOrder.course))}${waitBadge}</p>${paxLine}</div><button data-complete-course="${escapeHtml(courseKey)}" data-complete-table="${escapeHtml(group.tableId)}" class="min-h-14 w-full rounded-xl bg-slate-900 px-5 py-4 text-lg font-bold text-white shadow-sm transition hover:bg-slate-700 sm:w-auto sm:min-w-32">Ready</button></div></div>`;
 }
 
 async function completeCourse(tableId, courseKey) {
@@ -2575,14 +2632,17 @@ function renderRunnerCourse(group, courseKey, courseOrders) {
 	const totalQuantity = courseOrders.reduce((total, [, order]) => total + toQuantity(order.quantity), 0);
 
 	const isMain = courseKey === "main";
-	const pescetarianQuantity = isMain
-		? courseOrders.filter(([, order]) => isPescetarianCourse(order.course)).reduce((total, [, order]) => total + toQuantity(order.quantity), 0)
-		: 0;
-	const regularQuantity = isMain ? totalQuantity - pescetarianQuantity : 0;
-	const paxLine =
-		isMain && pescetarianQuantity
-			? `<p class="mt-2 text-base font-bold">${pescetarianQuantity} pescetar${regularQuantity ? ` · ${regularQuantity} klassisk` : ""}</p>`
-			: "";
+	const mainQuantities = isMain ? getMainOrderQuantities(courseOrders) : null;
+	const paxLine = isMain
+		? `<p class="mt-2 text-base font-bold">${[
+				mainQuantities.classic && `${mainQuantities.classic} klassisk`,
+				mainQuantities.pescetarian && `${mainQuantities.pescetarian} pescetar`,
+				mainQuantities.vegetarian && `${mainQuantities.vegetarian} vegetar`,
+				mainQuantities.children && `${mainQuantities.children} børn`,
+			]
+				.filter(Boolean)
+				.join(" · ")}</p>`
+		: "";
 
 	const waitedSeconds = secondsSince(Math.min(...courseOrders.map(([, order]) => order.createdAt || Date.now())));
 	const waitedMinutes = Math.floor(waitedSeconds / 60);
@@ -2594,7 +2654,7 @@ function renderRunnerCourse(group, courseKey, courseOrders) {
 	return `<div class="rounded-xl border-2 p-5 ${colors}">
 					<div class="flex flex-wrap items-center justify-between gap-4">
 						<div>
-							<p class="flex items-center gap-2 text-xl font-bold">${escapeHtml(firstOrder.course.replace(/ · pescetarisk/gi, ""))}${waitBadge}</p>
+							<p class="flex items-center gap-2 text-xl font-bold">${escapeHtml(mainCourseDisplayName(firstOrder.course))}${waitBadge}</p>
 							<p class="mt-1 text-4xl font-bold">${totalQuantity}<span class="ml-2 text-base font-normal">${unit}</span></p>
 							${paxLine}
 						</div>
@@ -2693,10 +2753,15 @@ async function createKitchenOrder(tableId, quantity, note, course, readyStatus =
 	}
 }
 
-async function createCourseOrders({ tableId, course, readyStatus, note, guests, pescetarianQuantity, slot = null }) {
-	const regularQuantity = Math.max(0, guests - pescetarianQuantity);
+async function createCourseOrders({ tableId, course, readyStatus, note, guests, pescetarianQuantity, vegetarianQuantity, childrenQuantity, slot = null }) {
+	pescetarianQuantity = toQuantity(pescetarianQuantity);
+	vegetarianQuantity = toQuantity(vegetarianQuantity);
+	childrenQuantity = toQuantity(childrenQuantity);
+	const regularQuantity = Math.max(0, toQuantity(guests) - pescetarianQuantity - vegetarianQuantity - childrenQuantity);
 	await createKitchenOrder(tableId, regularQuantity, note, course, readyStatus, slot);
 	await createKitchenOrder(tableId, pescetarianQuantity, note, `${course} · pescetarisk`, readyStatus, slot);
+	await createKitchenOrder(tableId, vegetarianQuantity, note, `${course} · vegetarisk`, readyStatus, slot);
+	await createKitchenOrder(tableId, childrenQuantity, note, `${course} · børnemenu`, readyStatus, slot);
 }
 
 async function createBarOrder(tableId, itemId, itemName, categoryId, categoryName, quantity, note, slotOverride = null) {
@@ -2806,6 +2871,11 @@ function renderBookingInfo(table) {
 		["Telefon", table.phone || "–"],
 		["Pax", toQuantity(table.guests)],
 		["Pescetar", toQuantity(extras.pescetarianQuantity)],
+		["Vegetar", toQuantity(extras.vegetarianQuantity)],
+		["Børn", toQuantity(extras.childrenQuantity)],
+		["Tilvalg 1", toQuantity(extras.tilvalg1Quantity)],
+		["Tilvalg 2", toQuantity(extras.tilvalg2Quantity)],
+		["Tilvalg 3", toQuantity(extras.tilvalg3Quantity)],
 		["Vinmenu", toQuantity(extras.wineQuantity)],
 		["Vinmenu/pescetar", toQuantity(extras.pescetarianWineQuantity)],
 		["Velkomstdrink", toQuantity(extras.welcomeDrinkQuantity)],
@@ -2825,6 +2895,11 @@ function renderBookingEditForm(table) {
 		["phone", "Telefon", table.phone || "", "text"],
 		["guests", "Pax", toQuantity(table.guests), "number"],
 		["pescetarianQuantity", "Pescetar", toQuantity(extras.pescetarianQuantity), "number"],
+		["vegetarianQuantity", "Vegetar", toQuantity(extras.vegetarianQuantity), "number"],
+		["childrenQuantity", "Børn", toQuantity(extras.childrenQuantity), "number"],
+		["tilvalg1Quantity", "Tilvalg 1", toQuantity(extras.tilvalg1Quantity), "number"],
+		["tilvalg2Quantity", "Tilvalg 2", toQuantity(extras.tilvalg2Quantity), "number"],
+		["tilvalg3Quantity", "Tilvalg 3", toQuantity(extras.tilvalg3Quantity), "number"],
 		["wineQuantity", "Vinmenu", toQuantity(extras.wineQuantity), "number"],
 		["pescetarianWineQuantity", "Vinmenu/pescetar", toQuantity(extras.pescetarianWineQuantity), "number"],
 		["welcomeDrinkQuantity", "Velkomstdrink", toQuantity(extras.welcomeDrinkQuantity), "number"],
@@ -2862,6 +2937,11 @@ async function saveBookingEdit() {
 	const guests = toQuantity(field("guests"));
 	const extras = {
 		pescetarianQuantity: Math.min(guests, toQuantity(field("pescetarianQuantity"))),
+		vegetarianQuantity: Math.min(guests, toQuantity(field("vegetarianQuantity"))),
+		childrenQuantity: Math.min(guests, toQuantity(field("childrenQuantity"))),
+		tilvalg1Quantity: toQuantity(field("tilvalg1Quantity")),
+		tilvalg2Quantity: toQuantity(field("tilvalg2Quantity")),
+		tilvalg3Quantity: toQuantity(field("tilvalg3Quantity")),
 		wineQuantity: toQuantity(field("wineQuantity")),
 		pescetarianWineQuantity: toQuantity(field("pescetarianWineQuantity")),
 		welcomeDrinkQuantity: toQuantity(field("welcomeDrinkQuantity")),
@@ -3229,6 +3309,11 @@ function openWalkIn() {
 	walkInName.value = "";
 	walkInPax.value = 2;
 	walkInPescetar.value = 0;
+	walkInVegetarian.value = 0;
+	walkInChildren.value = 0;
+	walkInTilvalg1.value = 0;
+	walkInTilvalg2.value = 0;
+	walkInTilvalg3.value = 0;
 	walkInWelcomeDrink.value = 0;
 	walkInWine.value = 0;
 	walkInPescWine.value = 0;
@@ -3308,9 +3393,14 @@ async function saveWalkIn() {
 	}
 
 	const pescetar = Math.min(guests, toQuantity(walkInPescetar.value));
+	const vegetarian = Math.min(guests, toQuantity(walkInVegetarian.value));
+	const children = Math.min(guests, toQuantity(walkInChildren.value));
 	const welcomeDrink = toQuantity(walkInWelcomeDrink.value);
 	const wine = toQuantity(walkInWine.value);
 	const pescWine = toQuantity(walkInPescWine.value);
+	const tilvalg1 = toQuantity(walkInTilvalg1.value);
+	const tilvalg2 = toQuantity(walkInTilvalg2.value);
+	const tilvalg3 = toQuantity(walkInTilvalg3.value);
 	const note = walkInNote.value.trim();
 	const tableData = {
 		name,
@@ -3319,6 +3409,11 @@ async function saveWalkIn() {
 		note,
 		extras: {
 			pescetarianQuantity: pescetar,
+			vegetarianQuantity: vegetarian,
+			childrenQuantity: children,
+			tilvalg1Quantity: tilvalg1,
+			tilvalg2Quantity: tilvalg2,
+			tilvalg3Quantity: tilvalg3,
 			wineQuantity: wine,
 			pescetarianWineQuantity: pescWine,
 			welcomeDrinkQuantity: welcomeDrink,
@@ -3926,7 +4021,7 @@ const GUIDE_SECTIONS = [
                     <ul class="space-y-1.5 text-sm text-slate-700">
                         <li>• Hovedret-ordrer kommer ind, når tjeneren trykker "Bestil hovedret".</li>
                         <li>• Dessert-ordrer kommer ind, når tjeneren trykker "Bestil dessert".</li>
-                        <li>• Hver ordre kan indeholde både en <strong>klassisk</strong> og en <strong>pescetarisk</strong> linje — begge skal laves.</li>
+                        <li>• Hver ordre kan indeholde klassisk, pescetarisk, vegetarisk og børnemenu — lav hver menuvariant, der vises.</li>
                     </ul>
                 </div>
 
@@ -4360,6 +4455,8 @@ async function applyTableStatus(tableId, status, { guests, note, extras }, slotO
 	const nextCourse = courseByStatus[status];
 	if (nextCourse) {
 		const pescetarianQuantity = toQuantity(values.extras.pescetarianQuantity);
+		const vegetarianQuantity = toQuantity(values.extras.vegetarianQuantity);
+		const childrenQuantity = toQuantity(values.extras.childrenQuantity);
 		await createCourseOrders({
 			tableId,
 			course: nextCourse.course,
@@ -4367,6 +4464,8 @@ async function applyTableStatus(tableId, status, { guests, note, extras }, slotO
 			note: values.note,
 			guests: values.guests,
 			pescetarianQuantity,
+			vegetarianQuantity,
+			childrenQuantity,
 			slot,
 		});
 	}
